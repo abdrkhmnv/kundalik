@@ -165,6 +165,16 @@ if (groups !== 2) throw new Error('ustozlar bo‘yicha guruhlar: ' + groups);
 await shot(S, '19-student-grades-two-teachers');
 step('ikki ustoz baholari alohida guruhlarda');
 
+// --- Ustoz A o'quvchi sahifasida ikkala ustoz baholarini va o'quvchi fanlarini ko'radi
+await T.click('[data-tab=students]'); await T.waitForSelector('[data-student]'); await T.click('[data-student]');
+await T.waitForSelector('[data-remove]'); await settle(T);
+const rows = await T.$$eval('[data-grade-id]', (r) => r.length);
+const editBtns = await T.$$eval('[data-edit-grade]', (r) => r.length);
+const hasTarix = await T.$$eval('.chip', (c) => c.some((x) => x.textContent.includes('Tarix')));
+if (rows !== 5 || editBtns !== 4 || !hasTarix) throw new Error(`o‘quvchi sahifasi: baholar=${rows}, tahrir=${editBtns}, Tarix=${hasTarix}`);
+await shot(T, '19b-teacher-sees-all-grades');
+step('ustoz barcha ustozlar baholari va o‘quvchi fanlarini ko‘rdi (begona baho tahrirlanmaydi)');
+
 // --- Dark mode
 const D = await mk(3001, 'Jasur', '&theme=dark');
 await D.waitForSelector('.hero-value'); await settle(D);

@@ -18,7 +18,8 @@ Loyiha to‘liq **Telegram Serverless (tgcloud)** ustida ishlaydi: backend, data
 | O‘quvchini bog‘lanishdan chiqarish | ✅ | — |
 | O‘z fanlarini qo‘shish, tahrirlash, o‘chirish | ✅ | ✅ |
 | Baho qo‘yish / tahrirlash / o‘chirish (0–5, izoh bilan) | ✅ | — |
-| Baholarni ko‘rish, fan va ustoz bo‘yicha filtrlash | ✅ (o‘zi qo‘yganlar) | ✅ (o‘ziga qo‘yilganlar) |
+| Baholarni ko‘rish, fan va ustoz bo‘yicha filtrlash | ✅ (ulangan o‘quvchining barcha ustozlardan olgan baholari; tahrirlash — faqat o‘zi qo‘yganlarini) | ✅ (o‘ziga qo‘yilganlar) |
+| Ulangan o‘quvchining o‘z fanlar ro‘yxatini ko‘rish | ✅ | — |
 | Statistika: jami, o‘rtacha, eng yuqori/past, fanlar bo‘yicha, taqsimot, oxirgi baholar | ✅ | ✅ |
 | Bot bildirishnomalari | yangi so‘rov | so‘rov javobi, yangi baho |
 
@@ -134,7 +135,7 @@ Testlar spetsifikatsiyadagi barcha holatlarni qamrab oladi: ustoz/o‘quvchi ro�
 
 - **initData tekshiruvi.** Telegram Serverless har bir endpoint chaqiruvidagi `initData` imzosini kod ishga tushishidan oldin tekshiradi (yaroqsiz bo‘lsa 401). Backend foydalanuvchini faqat `ctx.initData.user.id` orqali aniqlaydi; frontend yuborgan har qanday ID e’tiborga olinmaydi. Bot token kodda ham, frontendda ham yo‘q.
 - **Rollar.** Har bir endpoint `requireTeacher` / `requireStudent` / `requireUser` bilan himoyalangan.
-- **Ma’lumotga kirish.** Ustoz faqat o‘zi qo‘ygan baholarni va faqat bog‘langan o‘quvchilarini ko‘radi; o‘quvchi faqat o‘ziga qo‘yilgan baholarni ko‘radi.
+- **Ma’lumotga kirish.** Ustoz faqat o‘ziga bog‘langan o‘quvchilarning ma’lumotini ko‘radi: ularning barcha ustozlardan olgan baholari, statistikasi va o‘z fanlari. Baho tahrirlash/o‘chirish — faqat bahoni qo‘ygan ustozda. Bog‘lanmagan yoki bog‘lanishdan chiqarilgan o‘quvchining ma’lumoti ko‘rinmaydi. O‘quvchi faqat o‘ziga qo‘yilgan baholarni ko‘radi.
 - **Baho qoidalari.** Faqat 0–5 butun son (serverda tekshiriladi), faqat bog‘langan o‘quvchiga, faqat ustozning o‘z fani bo‘yicha.
 - **Ulanish kodlari.** Kriptografik tasodifiy 6 xonali kod, 24 soat amal qiladi, yangi kod eskisini bekor qiladi. O‘quvchi 15 daqiqada ko‘pi bilan 5 marta noto‘g‘ri kod kirita oladi. Kod faqat so‘rov yuboradi — bog‘lanish ustoz tasdiqlagandan keyingina faollashadi. Takroriy so‘rovlar bloklanadi.
 - **SQL injection.** Barcha so‘rovlar query builder yoki `sql` tegidagi bog‘langan parametrlar orqali bajariladi.

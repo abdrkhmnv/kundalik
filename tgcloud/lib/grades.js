@@ -4,7 +4,7 @@ import { db, sql, eq, and, now, first, num } from './database.js';
 import { grades } from '../schema.js';
 import { fail } from './errors.js';
 import { getOwnSubject } from './subjects.js';
-import { requireConnection } from './connections.js';
+import { requireConnection, isConnected } from './connections.js';
 import { findUserById } from './users.js';
 import * as notify from './notify.js';
 import * as v from './validation.js';
@@ -92,8 +92,11 @@ export async function deleteGrade(teacher, input) {
 
 /**
  * Baholar ro'yxati. Ko'rish huquqi:
- *  - ustoz: faqat o'zi qo'ygan baholar (ixtiyoriy: student_id, subject_id);
+ *  - ustoz, student_id bilan va o'quvchi unga ULANGAN bo'lsa: o'quvchining BARCHA
+ *    ustozlardan olgan baholari (ixtiyoriy: teacher_id, subject_id);
+ *  - ustoz, aks holda: faqat o'zi qo'ygan baholar;
  *  - o'quvchi: faqat o'ziga qo'yilgan baholar (ixtiyoriy: teacher_id, subject_id).
+ * `editable` — bahoni shu foydalanuvchi tahrirlay oladimi (faqat o'zi qo'ygan baho).
  */
 export async function listGrades(user, input = {}) {
   const subjectId = v.optionalId(input.subject_id, 'Fan');
@@ -102,8 +105,9 @@ export async function listGrades(user, input = {}) {
 
   let teacherId, studentId;
   if (user.role === 'teacher') {
-    teacherId = user.id;
     studentId = v.optionalId(input.student_id, 'O‘quvchi');
+    const teacherFilter = v.optionalId(input.teacher_id, 'Ustoz');
+    teacherId = studentId && (await isConnected(user.id, studentId)) ? teacherFilter : user.id;
   } else {
     studentId = user.id;
     teacherId = v.optionalId(input.teacher_id, 'Ustoz');
@@ -124,6 +128,10 @@ export async function listGrades(user, input = {}) {
     ORDER BY g.created_at DESC, g.id DESC
     LIMIT ${limit + 1} OFFSET ${offset}`);
 
-  const items = rows.slice(0, limit).map(mapRow);
+  const items = rows.slice(0, limit).map((r) => {
+    const g = mapRow(r);
+    g.editable = user.role === 'teacher' && g.teacher.id === user.id;
+    return g;
+  });
   return { items, has_more: rows.length > limit, next_offset: offset + items.length };
 }

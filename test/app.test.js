@@ -364,11 +364,19 @@ test('12–13. Ko‘p ustoz/o‘quvchi: har kim faqat o‘z ma’lumotini ko‘r
   assert.equal(s2Grades.length, 1);
   assert.equal(s2Grades[0].student.id, S2.id);
 
-  // Ustoz B faqat o'zi qo'ygan baholarni ko'radi
+  // Ulangan ustoz o'quvchining BARCHA ustozlardan olgan baholarini ko'radi, lekin faqat o'zinikini tahrirlay oladi
   const bGrades = (await ok('listGrades', { student_id: S1.id }, tB)).items;
-  assert.deepEqual(bGrades.map((g) => g.teacher.id), [B.id]);
+  assert.deepEqual(bGrades.map((g) => g.teacher.id).sort(), [A.id, B.id].sort());
+  assert.deepEqual(bGrades.map((g) => [g.teacher.id, g.editable]).sort(), [[A.id, false], [B.id, true]].sort());
+  assert.equal((await ok('listGrades', { student_id: S1.id, teacher_id: A.id }, tB)).items.length, 1);
   const bDetail = await ok('studentDetail', { student_id: S1.id }, tB);
-  assert.equal(bDetail.stats.total, 1, 'boshqa ustoz baholari ko‘rinmaydi');
+  assert.equal(bDetail.stats.total, 2, 'barcha ustozlar baholari ko‘rinadi');
+  assert.equal(bDetail.stats.teachers.length, 2);
+  // Ustozning o'z ro'yxati (filtrsiz) — faqat o'zi qo'ygan baholar
+  assert.deepEqual((await ok('listGrades', {}, tB)).items.map((g) => g.teacher.id), [B.id]);
+  // Ulanmagan o'quvchi: begona baholar ko'rinmaydi
+  assert.equal((await ok('listGrades', { student_id: S2.id }, tB)).items.length, 0);
+  assert.equal((await ok('listGrades', { student_id: S2.id, teacher_id: A.id }, tB)).items.length, 0);
 
   // Ustoz A ning o'quvchilari
   assert.equal((await ok('listConnections', {}, tA)).items.length, 2);
@@ -376,9 +384,22 @@ test('12–13. Ko‘p ustoz/o‘quvchi: har kim faqat o‘z ma’lumotini ko‘r
 
   // Begona baho ID bilan tahrir/o'chirish
   const aGrade = (await ok('listGrades', {}, tA)).items[0];
+  assert.equal(aGrade.editable, true);
   assert.equal((await call('updateGrade', { id: aGrade.id, grade: 0 }, tB)).code, 'NOT_FOUND');
   assert.equal((await call('deleteGrade', { id: aGrade.id }, tB)).code, 'NOT_FOUND');
-  void A;
+});
+
+test('Ulangan ustoz o‘quvchining o‘z fanlarini ko‘radi, ulanmagani — yo‘q', async () => {
+  const { tTg, sTg, student } = await setupPair();
+  await ok('createSubject', { name: 'Tarix' }, sTg);
+  await ok('createSubject', { name: 'Biologiya' }, sTg);
+  const d = await ok('studentDetail', { student_id: student.id }, tTg);
+  assert.deepEqual(d.subjects.map((x) => x.name), ['Biologiya', 'Tarix']);
+  // O'quvchi fanlari ustozning o'z fanlar ro'yxatiga qo'shilmaydi va baho huquqini bermaydi
+  assert.equal((await ok('listSubjects', {}, tTg)).items.length, 0);
+  const other = tgUser();
+  await ok('register', { first_name: 'Begona', last_name: 'Ustoz', role: 'teacher' }, other);
+  assert.equal((await call('studentDetail', { student_id: student.id }, other)).code, 'NOT_CONNECTED');
 });
 
 test('SQL injection urinishlari zararsiz', async () => {

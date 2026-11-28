@@ -319,7 +319,7 @@ function gradeRow(g, { who = 'student', actions = false } = {}) {
       <div class="row-sub">${who ? html`${person} · ` : ''}${formatDate(g.created_at)}${g.updated_at > g.created_at + 1 ? ' · tahrirlangan' : ''}</div>
       ${g.comment ? html`<div class="row-comment">${g.comment}</div>` : ''}
     </div>
-    ${actions ? html`<div class="row-actions">
+    ${actions && g.editable !== false ? html`<div class="row-actions">
       <button class="icon-btn" data-edit-grade="${g.id}" aria-label="Tahrirlash">${icon('edit', 18)}</button>
       <button class="icon-btn danger" data-del-grade="${g.id}" aria-label="O‘chirish">${icon('trash', 18)}</button>
     </div>` : ''}
@@ -457,10 +457,11 @@ async function teacherStudents() {
 
 async function studentDetail() {
   const studentId = state.sub.id;
-  const [{ student, stats }, history] = await Promise.all([
+  const [{ student, stats, subjects }, history] = await Promise.all([
     api.studentDetail(studentId),
     api.listGrades({ student_id: studentId, limit: 50 }),
   ]);
+  const multi = stats.teachers.length > 1;
   return {
     html: html`<div class="stagger">
       <button class="back-link" data-back>${icon('back', 18)} O‘quvchilar</button>
@@ -472,13 +473,23 @@ async function studentDetail() {
       <div class="tiles">
         ${tile('chart', avgText(stats.average), 'O‘rtacha')}
         ${tile('star', stats.total, 'Baholar')}
-        ${tile('book', stats.subject_count, 'Fanlar')}
+        ${tile('teacher', stats.teachers.length, 'Ustozlar')}
       </div>
       <button class="btn block mt12" data-grade-now>${icon('star', 18)} Baho qo‘yish</button>
-      ${subjectStats(stats.subjects)}
-      <div class="section"><div class="section-head"><h2 class="section-title">Baholar tarixi</h2></div>
-        ${history.items.length ? html`<div class="list">${history.items.map((g) => gradeRow(g, { who: null, actions: true }))}</div>`
+      ${multi ? html`<div class="section"><div class="section-head"><h2 class="section-title">Ustozlar bo‘yicha</h2></div>
+        <div class="list">${stats.teachers.map((t) => html`<div class="row">
+          ${avatar(t.teacher.full_name, t.teacher.id)}
+          <div class="row-main"><div class="row-title">${t.teacher.full_name}${t.teacher.id === state.user.id ? ' (siz)' : ''}</div><div class="row-sub">${t.total} ta baho</div></div>
+          <span class="chip-avg ${avgClass(t.average)}">${avgText(t.average)}</span></div>`)}</div></div>` : ''}
+      ${subjectStats(stats.subjects, { showTeacher: multi })}
+      <div class="section"><div class="section-head"><h2 class="section-title">O‘quvchi fanlari</h2></div>
+        ${subjects.length ? html`<div class="card"><div class="chips wrap">${subjects.map((x) => html`<span class="chip">${icon('book', 15)} ${x.name}</span>`)}</div></div>`
+          : html`<div class="card muted" style="font-size:14px">O‘quvchi hali o‘z fanlarini qo‘shmagan</div>`}
+      </div>
+      <div class="section"><div class="section-head"><h2 class="section-title">Baholar tarixi${multi ? ' · barcha ustozlar' : ''}</h2></div>
+        ${history.items.length ? html`<div class="list">${history.items.map((g) => gradeRow(g, { who: multi ? 'teacher' : null, actions: true }))}</div>`
           : html`<div class="card">${emptyState('star', 'Hozircha baholar yo‘q', 'Bu o‘quvchiga hali baho qo‘yilmagan')}</div>`}
+        ${multi ? html`<div class="hint">Faqat o‘zingiz qo‘ygan baholarni tahrirlash mumkin.</div>` : ''}
       </div>
       <button class="btn danger block mt16" data-remove>${icon('logout', 18)} Bog‘lanishdan chiqarish</button>
     </div>`,
@@ -605,7 +616,7 @@ async function subjectsView() {
         <button class="btn" type="submit" aria-label="Qo‘shish">${icon('plus', 20, 2.3)} Qo‘shish</button>
       </form>
       ${isTeacher ? html`<div class="hint">Baho faqat shu yerdagi fanlaringiz bo‘yicha qo‘yiladi.</div>`
-        : html`<div class="hint">Bu sizning shaxsiy fanlar ro‘yxatingiz. Ustozlaringiz uni ko‘rmaydi.</div>`}
+        : html`<div class="hint">Bu sizning shaxsiy fanlar ro‘yxatingiz. Sizga ulangan ustozlar uni ko‘ra oladi, lekin baho faqat ustozning o‘z fanlari bo‘yicha qo‘yiladi.</div>`}
       <div class="section">
         ${items.length ? html`<div class="list stagger">${items.map((s) => html`
           <div class="row">
