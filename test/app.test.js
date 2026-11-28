@@ -2,7 +2,7 @@
 // Ishga tushirish: npm test
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDb, tgUser, call, ok, handler, setupPair, apiCalls, apiConfig, rawDb } from './helpers.js';
+import { freshDb, tgUser, call, ok, handler, setupPair, apiCalls, apiConfig, rawDb, sign, sampleStrokes } from './helpers.js';
 import { resetMiniAppUrlCache } from '../tgcloud/lib/notify.js';
 
 beforeEach(() => freshDb());
@@ -365,6 +365,7 @@ test('12–13. Ko‘p ustoz/o‘quvchi: har kim faqat o‘z ma’lumotini ko‘r
     await ok('respondJoinRequest', { id: request.id, action: 'approve' }, tTg);
   };
   await connect(tA, s1); await connect(tA, s2); await connect(tB, s1);
+  await sign(tA); await sign(tB, 5);
 
   const mA = (await ok('createSubject', { name: 'Matematika' }, tA)).subject;
   const eB = (await ok('createSubject', { name: 'Ingliz tili' }, tB)).subject;
@@ -551,4 +552,74 @@ test('Baho sanasi va vaqti avtomatik saqlanadi va o‘zgartirilmaydi', async () 
   assert.equal(edited.grade, 5);
   assert.equal(edited.graded_at, before, 'baho tahrirlanganda sana va vaqt o‘zgarmaydi');
   assert.ok(edited.updated_at >= edited.created_at);
+});
+
+test('Imzo: chizish, tekshiruv, baho imzo bilan tasdiqlanadi', async () => {
+  const t = tgUser(); const s = tgUser();
+  const T = (await ok('register', { first_name: 'Aziza', last_name: 'K', role: 'teacher' }, t)).user;
+  const S = (await ok('register', { first_name: 'Jasur', last_name: 'T', role: 'student' }, s)).user;
+  const { code } = await ok('createInviteCode', {}, t);
+  const { request } = await ok('sendJoinRequest', { code: code.code }, s);
+  await ok('respondJoinRequest', { id: request.id, action: 'approve' }, t);
+  const math = (await ok('createSubject', { name: 'Matematika' }, t)).subject;
+
+  // Imzosiz baho qo'yib bo'lmaydi
+  assert.equal((await ok('getSignature', {}, t)).signature, null);
+  assert.equal((await call('createGrade', { student_id: S.id, subject_id: math.id, grade: 5 }, t)).code, 'NO_SIGNATURE');
+
+  // Noto'g'ri imzo ma'lumotlari
+  for (const bad of [undefined, [], [[]], [[[1, 2, 3]]], [[[1001, 5], [2, 2]]], [[[-1, 5]]], [[[1.5, 2]]], [[['<', 'svg']]], [[[1, 1], [2, 2]]], 'M0 0']) {
+    assert.equal((await call('saveSignature', { strokes: bad }, t)).code, 'BAD_SIGNATURE', JSON.stringify(bad));
+  }
+  const many = Array.from({ length: 61 }, () => [[1, 1], [50, 50]]);
+  assert.equal((await call('saveSignature', { strokes: many }, t)).code, 'BAD_SIGNATURE');
+  // O'quvchi imzo saqlay olmaydi
+  assert.equal((await call('saveSignature', { strokes: sampleStrokes() }, s)).code, 'FORBIDDEN');
+
+  const sig1 = await sign(t);
+  assert.match(sig1.path, /^M\d+ \d+(?:[ML]\d+ \d+)+$/);
+  assert.equal((await ok('getSignature', {}, t)).signature.id, sig1.id);
+
+  // Baho imzo bilan
+  const g1 = (await ok('createGrade', { student_id: S.id, subject_id: math.id, grade: 5 }, t)).grade;
+  assert.equal(g1.signed, true);
+  const msg = apiCalls.filter((c) => c.method === 'sendMessage' && c.params.chat_id === s.id).at(-1);
+  assert.match(msg.params.text, /imzolangan/);
+
+  // O'quvchi baho tafsilotida imzoni ko'radi
+  const d1 = (await ok('getGrade', { id: g1.id }, s)).grade;
+  assert.equal(d1.signature.path, sig1.path);
+  assert.equal(d1.editable, false);
+
+  // Ustoz imzoni qayta chizadi: eski baho eski imzoni saqlaydi, yangisi yangi imzo bilan
+  const sig2 = await sign(t, 7);
+  assert.notEqual(sig2.path, sig1.path);
+  const g2 = (await ok('createGrade', { student_id: S.id, subject_id: math.id, grade: 4 }, t)).grade;
+  assert.equal((await ok('getGrade', { id: g1.id }, s)).grade.signature.path, sig1.path);
+  assert.equal((await ok('getGrade', { id: g2.id }, s)).grade.signature.path, sig2.path);
+  // Tahrirlanganda joriy imzo bilan qayta tasdiqlanadi
+  await ok('updateGrade', { id: g1.id, grade: 4 }, t);
+  assert.equal((await ok('getGrade', { id: g1.id }, t)).grade.signature.id, sig2.id);
+
+  // Ruxsatsiz ko'rish
+  const other = tgUser();
+  await ok('register', { first_name: 'Begona', last_name: 'U', role: 'teacher' }, other);
+  assert.equal((await call('getGrade', { id: g1.id }, other)).code, 'NOT_FOUND');
+  const otherStudent = tgUser();
+  await ok('register', { first_name: 'Begona', last_name: 'O', role: 'student' }, otherStudent);
+  assert.equal((await call('getGrade', { id: g1.id }, otherStudent)).code, 'NOT_FOUND');
+  // Ulangan boshqa ustoz ko'ra oladi
+  const { code: c2 } = await ok('createInviteCode', {}, other);
+  const { request: r2 } = await ok('sendJoinRequest', { code: c2.code }, s);
+  await ok('respondJoinRequest', { id: r2.id, action: 'approve' }, other);
+  assert.equal((await ok('getGrade', { id: g1.id }, other)).grade.signature.id, sig2.id);
+  assert.equal((await ok('getGrade', { id: g1.id }, other)).grade.editable, false);
+  void T;
+});
+
+test('Imzo saqlash chastotasi cheklangan', async () => {
+  const t = tgUser();
+  await ok('register', { first_name: 'Aziza', last_name: 'K', role: 'teacher' }, t);
+  for (let i = 0; i < 20; i++) await sign(t, i);
+  assert.equal((await call('saveSignature', { strokes: sampleStrokes() }, t)).code, 'TOO_MANY');
 });

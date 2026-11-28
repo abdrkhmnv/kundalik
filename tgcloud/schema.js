@@ -87,6 +87,8 @@ export const grades = table('grades', {
   // Bahoning sanasi va vaqti: qo'yilgan payt (server vaqti), keyin o'zgarmaydi. Unix sekund.
   // Nullable: mavjud jadvalga xavfsiz qo'shilgan; bo'sh bo'lsa created_at ishlatiladi.
   gradedAt:  integer('graded_at'),
+  // Baho qaysi imzo bilan tasdiqlangan (signatures.id). Eski baholarda bo'sh.
+  signatureId: integer('signature_id'),
   createdAt: integer('created_at').notNull().default(sql`(unixepoch())`),
   updatedAt: integer('updated_at').notNull().default(sql`(unixepoch())`),
 }, (t) => ({
@@ -95,6 +97,17 @@ export const grades = table('grades', {
   subjectIdx: index('idx_grades_subject').on(t.subjectId),
   createdIdx: index('idx_grades_created').on(t.createdAt),
   gradedIdx:  index('idx_grades_graded').on(t.gradedAt),
+}));
+
+// Ustoz imzolari (chizilgan). path — server tekshirib qurgan SVG path (faqat M/L buyruqlari va raqamlar).
+// Har yangi chizish yangi qator: eski baholar o'z imzosini saqlab qoladi. Joriy imzo — eng oxirgisi.
+export const signatures = table('signatures', {
+  id:        integer('id').primaryKey({ autoIncrement: true }),
+  userId:    integer('user_id').notNull(),
+  path:      text('path').notNull(),
+  createdAt: integer('created_at').notNull().default(sql`(unixepoch())`),
+}, (t) => ({
+  userIdx: index('idx_signatures_user').on(t.userId),
 }));
 
 // Brute-force himoyasi uchun oddiy hisoblagich (masalan, "join:<user_id>").

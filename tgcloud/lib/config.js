@@ -28,3 +28,12 @@ export const PAGE_SIZE_MAX = 100;
 
 // Bot xabarlarida sana/vaqtni ko'rsatish uchun vaqt mintaqasi (O'zbekiston: UTC+5)
 export const TIMEZONE_OFFSET_MINUTES = 5 * 60;
+
+// Imzo: koordinatalar 0..1000 x 0..400 (2.5:1), cheklovlar
+export const SIGNATURE_WIDTH = 1000;
+export const SIGNATURE_HEIGHT = 400;
+export const SIGNATURE_MAX_STROKES = 60;
+export const SIGNATURE_MAX_POINTS = 5000;
+export const SIGNATURE_MIN_POINTS = 8;
+export const SIGNATURE_SAVE_MAX = 20;           // soatiga ko'pi bilan 20 marta qayta chizish
+export const SIGNATURE_SAVE_WINDOW_SECONDS = 60 * 60;

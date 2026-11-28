@@ -21,6 +21,8 @@ Loyiha to‘liq **Telegram Serverless (tgcloud)** ustida ishlaydi: backend, data
 | Baholarni ko‘rish, fan va ustoz bo‘yicha filtrlash | ✅ (ulangan o‘quvchining barcha ustozlardan olgan baholari; tahrirlash — faqat o‘zi qo‘yganlarini) | ✅ (o‘ziga qo‘yilganlar) |
 | Ulangan o‘quvchining o‘z fanlar ro‘yxatini ko‘rish | ✅ | — |
 | Statistika: jami, o‘rtacha, eng yuqori/past, fanlar bo‘yicha, taqsimot, oxirgi baholar | ✅ | ✅ |
+| Imzo chizish (barmoq/stilus), har bir bahoni imzo bilan tasdiqlash | ✅ | — |
+| Baho tafsilotida ustoz imzosini ko‘rish | ✅ | ✅ |
 | Bot bildirishnomalari | yangi so‘rov | so‘rov javobi, yangi baho |
 
 Bir o‘quvchi bir nechta ustozga, bir ustoz ko‘p o‘quvchiga ulanishi mumkin. Bir nechta ustozi bo‘lgan o‘quvchida baholar har bir ustoz bo‘yicha alohida guruhlarda ko‘rsatiladi.
@@ -44,9 +46,10 @@ kundalik/
 │  │  ├─ getInviteCode.js  createInviteCode.js  revokeInviteCode.js
 │  │  ├─ sendJoinRequest.js  cancelJoinRequest.js  listJoinRequests.js  respondJoinRequest.js
 │  │  ├─ listConnections.js  removeStudent.js  studentDetail.js
-│  │  └─ createGrade.js  updateGrade.js  deleteGrade.js  listGrades.js
+│  │  ├─ createGrade.js  updateGrade.js  deleteGrade.js  listGrades.js  getGrade.js
+│  │  └─ getSignature.js  saveSignature.js
 │  └─ lib/                     # Biznes-logika
-│     ├─ auth.js  users.js  subjects.js  connections.js  grades.js  statistics.js
+│     ├─ auth.js  users.js  subjects.js  connections.js  grades.js  statistics.js  signatures.js
 │     ├─ database.js  validation.js  ratelimit.js  notify.js  errors.js  config.js
 ├─ frontend/                   # Mini App (HTML/CSS/JS, build talab qilinmaydi)
 │  ├─ index.html
@@ -140,6 +143,7 @@ Testlar spetsifikatsiyadagi barcha holatlarni qamrab oladi: ustoz/o‘quvchi ro�
 - **Ulanish kodlari.** Kriptografik tasodifiy 6 xonali kod, 24 soat amal qiladi, yangi kod eskisini bekor qiladi. O‘quvchi 15 daqiqada ko‘pi bilan 5 marta noto‘g‘ri kod kirita oladi. Kod faqat so‘rov yuboradi — bog‘lanish ustoz tasdiqlagandan keyingina faollashadi. Takroriy so‘rovlar bloklanadi.
 - **SQL injection.** Barcha so‘rovlar query builder yoki `sql` tegidagi bog‘langan parametrlar orqali bajariladi.
 - **XSS.** Frontend barcha foydalanuvchi matnini avtomatik escape qiladigan shablon (`html```) orqali chiqaradi; bot xabarlarida HTML escape qilinadi.
+- **Imzo.** Mijoz faqat nuqtalar koordinatalarini yuboradi (0–1000 × 0–400 butun sonlar, chiziq va nuqtalar soni cheklangan). SVG path’ni server quradi, shuning uchun saqlangan imzoda faqat `M`/`L` buyruqlari va raqamlar bo‘ladi. Har bir baho qo‘yilgan paytdagi imzoni saqlaydi; imzo qayta chizilsa, eski baholar o‘zgarmaydi. Imzo saqlash soatiga 20 marta bilan cheklangan.
 - **Loglar.** Loglarga faqat xato kodi yoziladi — shaxsiy ma’lumot va tokenlar yozilmaydi.
 
 ---
@@ -155,7 +159,8 @@ Telegram Serverless SQLite’ida **foreign key qo‘llab-quvvatlanmaydi** (`.ref
 | `connections` | teacher_id, student_id, pair_key (UNIQUE), status | juftlik bir marta; `active` / `removed` |
 | `connection_codes` | teacher_id, code, expires_at, is_active | bitta ustozda bitta faol kod |
 | `connection_requests` | teacher_id, student_id, code_id, status | `pending` / `approved` / `rejected` / `cancelled` |
-| `grades` | teacher_id, student_id, subject_id, grade, comment | ulanish va fan egaligi yozishdan oldin tekshiriladi |
+| `grades` | teacher_id, student_id, subject_id, grade, comment, graded_at, signature_id | ulanish, fan egaligi va ustoz imzosi yozishdan oldin tekshiriladi |
+| `signatures` | user_id, path | ustoz imzolari tarixi; joriy imzo — eng oxirgisi |
 | `rate_limits` | key, window_start, count | brute-force hisoblagichi |
 
 Har bir tez-tez so‘raladigan ustun uchun index bor (`teacher_id`, `student_id`, `subject_id`, `owner_id`, `code`, `created_at`).

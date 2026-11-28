@@ -3,6 +3,7 @@ import { api } from './api.js';
 import {
   html, raw, icon, avatar, gradeBadge, formatDate, timeLeft, avgText, avgClass, gradeColor,
   toast, openSheet, closeSheet, sheetOpen, confirmSheet, withLoading, haptic, tg,
+  signatureSvg, createSignaturePad,
 } from './ui.js';
 
 const app = document.getElementById('app');
@@ -67,6 +68,13 @@ function readJoinCode() {
   const code = (q && /^\d{6}$/.test(q) ? q : null) ?? fromStart ?? null;
   return code;
 }
+
+// Har qanday baho qatori bosilganda — tafsilot (imzo bilan). Tugmalar bundan mustasno.
+app.addEventListener('click', (e) => {
+  const row = e.target.closest('[data-grade-id]');
+  if (!row || e.target.closest('button, a, input, textarea')) return;
+  openGradeDetail(Number(row.dataset.gradeId));
+});
 
 async function boot() {
   if (!tg()) document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -254,6 +262,101 @@ function skeleton() {
 }
 
 // ======================================================================
+// Imzo
+// ======================================================================
+/** Imzo chizish oynasi. Saqlangach onSaved(signature) chaqiriladi. */
+function openSignaturePad(onSaved) {
+  let pad = null;
+  openSheet(String(html`
+    <h3 class="sheet-title">Imzo chizing</h3>
+    <p class="sheet-text">Barmog‘ingiz yoki stilus bilan quyidagi maydonga imzo qo‘ying. Bu imzo qo‘ygan har bir bahongizni tasdiqlaydi.</p>
+    <div class="sig-pad-wrap">
+      <canvas class="sig-pad" aria-label="Imzo maydoni"></canvas>
+      <div class="sig-baseline"><span>✕</span></div>
+      <div class="sig-placeholder">Shu yerga imzo qo‘ying</div>
+    </div>
+    <div class="sig-tools">
+      <button class="btn ghost sm" data-undo>${icon('back', 16)} Orqaga</button>
+      <button class="btn ghost sm" data-clear>${icon('eraser', 16)} Tozalash</button>
+    </div>
+    <div class="btn-row"><button class="btn ghost" data-close>Bekor qilish</button><button class="btn" data-save disabled>${icon('check', 18, 2.3)} Saqlash</button></div>`), {
+    onMount(el) {
+      const canvas = el.querySelector('canvas');
+      const save = el.querySelector('[data-save]');
+      const ph = el.querySelector('.sig-placeholder');
+      const update = () => {
+        const n = pad?.points() ?? 0;
+        save.disabled = n < 8;
+        ph.hidden = n > 0;
+      };
+      // Sheet animatsiyasi tugagach o'lcham aniq bo'ladi
+      requestAnimationFrame(() => { pad = createSignaturePad(canvas, { onChange: update }); update(); });
+      el.querySelector('[data-clear]').onclick = () => { pad?.clear(); haptic('light'); };
+      el.querySelector('[data-undo]').onclick = () => { pad?.undo(); haptic('light'); };
+      el.querySelector('[data-close]').onclick = () => { pad?.destroy(); closeSheet(); };
+      save.onclick = () => withLoading(save, async () => {
+        try {
+          const { signature } = await api.saveSignature(pad.strokes());
+          pad.destroy();
+          closeSheet();
+          toast('Imzo saqlandi');
+          onSaved?.(signature);
+        } catch (err) { toast(err.message, 'err'); }
+      });
+    },
+  });
+}
+
+async function openGradeDetail(id) {
+  haptic('light');
+  openSheet(String(html`<div class="sk" style="height:220px;border-radius:18px"></div>`));
+  try {
+    const { grade: g } = await api.getGrade(id);
+    if (!sheetOpen()) return;
+    closeSheet(true);
+    openSheet(String(html`
+      <div class="gd-head">
+        ${gradeBadge(g.grade, 'lg')}
+        <div class="row-main">
+          <h3 class="sheet-title" style="margin:0">${g.subject.name}</h3>
+          <div class="muted" style="font-size:14px">${g.student.full_name}</div>
+        </div>
+      </div>
+      <div class="list flat-list">
+        <div class="row compact"><div class="row-main"><div class="row-sub">Ustoz</div><div class="row-title">${g.teacher.full_name}</div></div></div>
+        <div class="row compact"><div class="row-main"><div class="row-sub">Sana va vaqt</div><div class="row-title">${formatDate(g.graded_at ?? g.created_at)}${g.updated_at > g.created_at + 1 ? html` <span class="muted" style="font-weight:500;font-size:13px">· tahrirlangan ${formatDate(g.updated_at)}</span>` : ''}</div></div></div>
+        ${g.comment ? html`<div class="row compact"><div class="row-main"><div class="row-sub">Izoh</div><div class="row-title" style="white-space:pre-wrap;font-weight:500">${g.comment}</div></div></div>` : ''}
+      </div>
+      <div class="sig-doc">
+        <div class="sig-doc-label">${icon('pen', 14, 2.2)} Ustoz imzosi</div>
+        ${g.signature ? signatureSvg(g.signature.path, 'ink') : html`<div class="sig-missing">Bu baho imzo funksiyasi qo‘shilishidan oldin qo‘yilgan</div>`}
+        <div class="sig-doc-name">${g.teacher.full_name}</div>
+      </div>
+      <button class="btn ghost block mt12" data-close>Yopish</button>`), {
+      onMount(el) { el.querySelector('[data-close]').onclick = () => closeSheet(); },
+    });
+  } catch (err) {
+    closeSheet(true);
+    toast(err.message, 'err');
+  }
+}
+
+/** Imzo kartasi (profil va baholash formasida). */
+function signatureBlock(sig, { compact = false } = {}) {
+  if (!sig) {
+    return html`<button type="button" class="sig-empty" data-resign>
+      ${icon('pen', 22)}<div><b>Imzo chizish</b><span>Baho qo‘yish uchun imzo shart</span></div></button>`;
+  }
+  return html`<div class="sig-card ${compact ? 'compact' : ''}">
+    ${signatureSvg(sig.path, 'ink')}
+    <div class="sig-card-foot">
+      <span>${icon('check', 14, 2.4)} ${compact ? 'Baho imzongiz bilan tasdiqlanadi' : `Saqlangan: ${formatDate(sig.created_at)}`}</span>
+      <button type="button" class="section-link" data-resign>Qayta chizish</button>
+    </div>
+  </div>`;
+}
+
+// ======================================================================
 // Umumiy komponentlar
 // ======================================================================
 function pageHead(title, sub = '', right = '') {
@@ -316,7 +419,7 @@ function gradeRow(g, { who = 'student', actions = false } = {}) {
     ${gradeBadge(g.grade)}
     <div class="row-main">
       <div class="row-title">${g.subject.name}</div>
-      <div class="row-sub">${who ? html`${person} · ` : ''}${formatDate(g.graded_at ?? g.created_at)}${g.updated_at > g.created_at + 1 ? ' · tahrirlangan' : ''}</div>
+      <div class="row-sub">${who ? html`${person} · ` : ''}${formatDate(g.graded_at ?? g.created_at)}${g.updated_at > g.created_at + 1 ? ' · tahrirlangan' : ''}${g.signed ? html` · <span class="signed-mark">${icon('pen', 12, 2.2)} imzolangan</span>` : ''}</div>
       ${g.comment ? html`<div class="row-comment">${g.comment}</div>` : ''}
     </div>
     ${actions && g.editable !== false ? html`<div class="row-actions">
@@ -381,6 +484,7 @@ function editGradeSheet(g, onChange) {
       <div class="locked-date">${icon('clock', 16)} ${formatDate(g.graded_at ?? g.created_at)} <span class="muted">· o‘zgartirib bo‘lmaydi</span></div></div>
     <label class="field"><span class="field-label">Izoh <span class="counter" data-counter="comment"></span></span>
       <textarea class="textarea" name="comment" maxlength="500" placeholder="Ixtiyoriy izoh">${g.comment}</textarea></label>
+    <div class="hint" style="margin:-4px 4px 12px">${icon('pen', 12, 2.2)} Saqlanganda baho joriy imzongiz bilan qayta tasdiqlanadi</div>
     <div class="btn-row"><button class="btn ghost" data-close>Bekor qilish</button><button class="btn" data-save>Saqlash</button></div>`), {
     onMount(el) {
       bindPicker(el, (v) => { value = v; });
@@ -516,9 +620,10 @@ async function studentDetail() {
 // USTOZ: Baholash
 // ======================================================================
 async function teacherGrade() {
-  const [{ items: students }, { items: subjects }, history] = await Promise.all([
-    api.listConnections(), api.listSubjects(), api.listGrades({ limit: 20 }),
+  const [{ items: students }, { items: subjects }, history, { signature: initialSig }] = await Promise.all([
+    api.listConnections(), api.listSubjects(), api.listGrades({ limit: 20 }), api.getSignature(),
   ]);
+  let sig = initialSig;
   const f = state.gradeForm;
   if (!students.some((s) => s.id === f.student_id)) f.student_id = students.length === 1 ? students[0].id : null;
 
@@ -557,7 +662,8 @@ async function teacherGrade() {
           <div class="field"><span class="field-label">3. Baho</span>${gradePicker(f.grade)}</div>
           <label class="field"><span class="field-label">4. Izoh (ixtiyoriy) <span class="counter" data-counter="comment"></span></span>
             <textarea class="textarea" name="comment" maxlength="500" placeholder="Masalan: Uy vazifasi a’lo bajarilgan">${f.comment}</textarea></label>
-          <button class="btn block" type="submit" id="grade-save">${icon('check', 19, 2.3)} Saqlash</button>
+          <div class="field"><span class="field-label">5. Imzo</span><div id="sig-box">${signatureBlock(sig, { compact: true })}</div></div>
+          <button class="btn block" type="submit" id="grade-save">${icon('check', 19, 2.3)} Imzolash va saqlash</button>
           <div class="hint center">${icon('clock', 13)} Sana va vaqt saqlash paytida avtomatik yoziladi va o‘zgartirilmaydi</div>
         </form>`;
 
@@ -594,7 +700,16 @@ async function teacherGrade() {
       if (!form) return;
       const save = form.querySelector('#grade-save');
       const subjectBox = form.querySelector('#subject-chips');
-      const validate = () => { save.disabled = !(f.student_id && f.subject_id && f.grade !== null); };
+      const validate = () => { save.disabled = !(f.student_id && f.subject_id && f.grade !== null && sig); };
+      const sigBox = form.querySelector('#sig-box');
+      const bindSig = () => {
+        sigBox.querySelector('[data-resign]').onclick = () => openSignaturePad((newSig) => {
+          sig = newSig;
+          sigBox.innerHTML = String(signatureBlock(sig, { compact: true }));
+          bindSig(); validate();
+        });
+      };
+      bindSig();
 
       const bindSubjects = () => {
         bindCommon(subjectBox);
@@ -625,7 +740,7 @@ async function teacherGrade() {
         withLoading(save, async () => {
           try {
             await api.createGrade({ student_id: f.student_id, subject_id: f.subject_id, grade: f.grade, comment: f.comment });
-            toast('Baho saqlandi');
+            toast('Baho imzolandi va saqlandi');
             f.grade = null; f.comment = '';
             refresh();
           } catch (err) { toast(err.message, 'err'); }
@@ -984,6 +1099,7 @@ async function studentTeachers() {
 async function profileView() {
   const u = state.user;
   const tgUser = tg()?.initDataUnsafe?.user;
+  let sig = u.role === 'teacher' ? (await api.getSignature()).signature : null;
   return {
     html: html`
       <div class="profile-head stagger">
@@ -997,6 +1113,9 @@ async function profileView() {
         <label class="field"><span class="field-label">Familiya</span><input class="input" name="last_name" maxlength="40" value="${u.last_name}"></label>
         <button class="btn block" type="submit" id="p-save" disabled>Saqlash</button>
       </form>
+      ${u.role === 'teacher' ? html`<div class="section"><div class="section-head"><h2 class="section-title">Imzom</h2></div>
+        <div id="p-sig">${signatureBlock(sig)}</div>
+        <div class="hint">Imzo qo‘ygan har bir bahongizni tasdiqlaydi. Qayta chizsangiz, eski baholar avvalgi imzo bilan qoladi.</div></div>` : ''}
       <div class="section"><div class="list">
         <div class="row compact"><div class="row-main"><div class="row-sub">Telegram akkaunt</div><div class="row-title">${tgUser?.username ? `@${tgUser.username}` : (tgUser ? `${tgUser.first_name ?? ''} ${tgUser.last_name ?? ''}` : '—')}</div></div></div>
         <div class="row compact"><div class="row-main"><div class="row-sub">Ro‘yxatdan o‘tgan sana</div><div class="row-title">${formatDate(u.created_at, false)}</div></div></div>
@@ -1004,6 +1123,15 @@ async function profileView() {
       </div></div>
       <div class="footer-note">Kundalik · Telegram akkauntingiz orqali xavfsiz kirish</div>`,
     mount(root) {
+      const pSig = root.querySelector('#p-sig');
+      const bindSig = () => {
+        pSig?.querySelector('[data-resign]')?.addEventListener('click', () => openSignaturePad((newSig) => {
+          sig = newSig;
+          pSig.innerHTML = String(signatureBlock(sig));
+          bindSig();
+        }));
+      };
+      bindSig();
       const form = root.querySelector('#profile');
       const save = form.querySelector('#p-save');
       form.addEventListener('input', () => {

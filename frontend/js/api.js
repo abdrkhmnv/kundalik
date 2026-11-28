@@ -84,4 +84,8 @@ export const api = {
   updateGrade: (d) => call('updateGrade', d),
   deleteGrade: (id) => call('deleteGrade', { id }),
   listGrades: (filters = {}) => call('listGrades', filters),
+  getGrade: (id) => call('getGrade', { id }),
+
+  getSignature: () => call('getSignature'),
+  saveSignature: (strokes) => call('saveSignature', { strokes }),
 };

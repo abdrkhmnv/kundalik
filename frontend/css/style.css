@@ -19,6 +19,7 @@
   --border: color-mix(in srgb, var(--text) 8%, transparent);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
 
+  --ink: #1e3a8a;
   --g5: #12b76a; --g4: #3b82f6; --g3: #f5a524; --g2: #f97316; --g1: #ef4444; --g0: #b42318;
 
   --radius-xl: 24px;
@@ -44,6 +45,7 @@
   --hint: var(--tg-theme-hint-color, #8c91a5);
   --accent: var(--tg-theme-button-color, #7474ff);
   --border: color-mix(in srgb, var(--text) 10%, transparent);
+  --ink: #a9bcff;
   --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
   color-scheme: dark;
 }
@@ -402,3 +404,37 @@ button.row:active { background: var(--surface-2); }
 .sub-label + .chips, .chips + .sub-label { margin-top: 0; }
 .chips.wrap + .sub-label { margin-top: 12px; }
 .locked-date { display: flex; align-items: center; gap: 8px; padding: 13px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 15px; font-weight: 550; }
+
+/* ---------- Imzo ---------- */
+[data-grade-id] { cursor: pointer; }
+.signed-mark { display: inline-flex; align-items: center; gap: 3px; color: var(--ink); font-weight: 600; white-space: nowrap; }
+.gb.lg { width: 56px; height: 56px; border-radius: 16px; font-size: 26px; }
+.gd-head { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
+.flat-list { box-shadow: none; border: 1px solid var(--border); }
+
+.sig-svg { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; color: var(--ink); }
+.sig-missing { color: var(--hint); font-size: 13.5px; text-align: center; padding: 22px 8px; }
+.sig-pad-wrap { position: relative; border-radius: var(--radius-lg); background: var(--surface-2); border: 1.5px dashed color-mix(in srgb, var(--text) 18%, transparent); overflow: hidden; }
+.sig-pad { display: block; width: 100%; aspect-ratio: 5 / 2; touch-action: none; color: var(--ink); cursor: crosshair; position: relative; z-index: 2; }
+.sig-baseline { position: absolute; left: 7%; right: 7%; bottom: 22%; border-bottom: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent); z-index: 1; pointer-events: none; }
+.sig-baseline span { position: absolute; left: -2px; bottom: 2px; color: var(--hint); font-size: 16px; }
+.sig-placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--hint); font-size: 14px; pointer-events: none; z-index: 1; padding-bottom: 12%; }
+.sig-tools { display: flex; justify-content: flex-end; gap: 8px; margin: 10px 0 6px; }
+
+.sig-card { background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius-lg); padding: 10px 14px 12px; }
+.section .sig-card { box-shadow: var(--shadow); border-color: transparent; }
+.sig-card .sig-svg { max-height: 130px; }
+.sig-card.compact .sig-svg { max-height: 84px; }
+.sig-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--hint); border-top: 1px dashed var(--border); padding-top: 8px; margin-top: 4px; }
+.sig-card-foot > span { display: inline-flex; align-items: center; gap: 5px; color: var(--g5); font-weight: 600; }
+.sig-empty {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 16px;
+  border-radius: var(--radius-lg); border: 1.5px dashed var(--accent); background: var(--accent-soft); color: var(--accent);
+}
+.sig-empty b { display: block; font-size: 15px; }
+.sig-empty span { display: block; font-size: 12.5px; color: var(--hint); margin-top: 1px; }
+.sig-doc { margin-top: 14px; border-radius: var(--radius-lg); background: var(--surface-2); padding: 12px 16px 14px; }
+.sig-doc-label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: var(--hint); text-transform: uppercase; letter-spacing: .05em; }
+.sig-doc .sig-svg { max-height: 120px; }
+.sig-doc-name { text-align: center; font-size: 13px; color: var(--hint); border-top: 1.5px solid color-mix(in srgb, var(--text) 18%, transparent); margin: 2px 12% 0; padding-top: 6px; }
+.sig-card-foot .section-link { white-space: nowrap; flex-shrink: 0; }

@@ -51,6 +51,8 @@ const P = {
   logout: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 17l-5-5 5-5M5 12h11"/>',
   comment: '<path d="M4 5h16v11H8l-4 4z"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  pen: '<path d="M3 21c3-1 5-3 6-6"/><path d="M14.5 4.5 19.5 9.5 10 19l-5 1 1-5z"/>',
+  eraser: '<path d="m7 21-4-4a2 2 0 0 1 0-2.8L13.2 4a2 2 0 0 1 2.8 0l4 4a2 2 0 0 1 0 2.8L11 21"/><path d="M7 21h14M9 11l5 5"/>',
 };
 export function icon(name, size = 22, stroke = 1.9) {
   return raw(`<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] ?? ''}</svg>`);
@@ -188,4 +190,109 @@ export async function withLoading(btn, fn) {
   btn.classList.add('loading');
   btn.disabled = true;
   try { return await fn(); } finally { btn.classList.remove('loading'); btn.disabled = false; }
+}
+
+// ---------- Imzo ----------
+export const SIG_W = 1000;
+export const SIG_H = 400;
+const SIG_PATH_RE = /^[ML0-9 ]+$/;
+
+/** Saqlangan imzoni SVG sifatida ko'rsatadi (path faqat server qurgan M/L buyruqlari). */
+export function signatureSvg(path, cls = '') {
+  if (!path || !SIG_PATH_RE.test(path)) return html`<div class="sig-svg ${cls} sig-missing">Imzo yo‘q</div>`;
+  return raw(`<svg class="sig-svg ${esc(cls)}" viewBox="0 0 ${SIG_W} ${SIG_H}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Imzo"><path d="${path}" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+}
+
+/**
+ * Chizish maydoni: barmoq, stilus yoki sichqoncha bilan.
+ * Nuqtalar mantiqiy koordinatalarda (0..1000 x 0..400) yig'iladi.
+ */
+export function createSignaturePad(canvas, { onChange } = {}) {
+  const MAX_POINTS = 4800;
+  const strokes = [];
+  let current = null;
+  let total = 0;
+  const ctx = canvas.getContext('2d');
+
+  const resize = () => {
+    const r = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    canvas.width = Math.round(r.width * dpr);
+    canvas.height = Math.round(r.height * dpr);
+    redraw();
+  };
+  const toLogical = (e) => {
+    const r = canvas.getBoundingClientRect();
+    const x = Math.round(((e.clientX - r.left) / r.width) * SIG_W);
+    const y = Math.round(((e.clientY - r.top) / r.height) * SIG_H);
+    return [Math.max(0, Math.min(SIG_W, x)), Math.max(0, Math.min(SIG_H, y))];
+  };
+  const style = () => {
+    ctx.strokeStyle = getComputedStyle(canvas).color;
+    ctx.lineWidth = (7 * canvas.width) / SIG_W;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+  };
+  const px = (p) => [(p[0] / SIG_W) * canvas.width, (p[1] / SIG_H) * canvas.height];
+  function drawStroke(st) {
+    if (!st.length) return;
+    ctx.beginPath();
+    let [x, y] = px(st[0]);
+    ctx.moveTo(x, y);
+    if (st.length === 1) ctx.lineTo(x + 0.5, y);
+    for (let i = 1; i < st.length; i++) {
+      // Silliq chiziq: o'rta nuqtalar orqali kvadratik egri chiziq
+      const [x1, y1] = px(st[i - 1]);
+      const [x2, y2] = px(st[i]);
+      ctx.quadraticCurveTo(x1, y1, (x1 + x2) / 2, (y1 + y2) / 2);
+      if (i === st.length - 1) ctx.lineTo(x2, y2);
+    }
+    ctx.stroke();
+  }
+  function redraw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    style();
+    strokes.forEach(drawStroke);
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (total >= MAX_POINTS) return;
+    e.preventDefault();
+    canvas.setPointerCapture?.(e.pointerId);
+    current = [toLogical(e)];
+    strokes.push(current);
+    total += 1;
+    redraw();
+    onChange?.();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!current) return;
+    e.preventDefault();
+    const events = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of events.length ? events : [e]) {
+      const p = toLogical(ev);
+      const last = current[current.length - 1];
+      if (Math.abs(p[0] - last[0]) + Math.abs(p[1] - last[1]) < 3) continue;
+      if (total >= MAX_POINTS) break;
+      current.push(p);
+      total += 1;
+    }
+    redraw();
+  });
+  const end = () => { if (current) { current = null; onChange?.(); } };
+  canvas.addEventListener('pointerup', end);
+  canvas.addEventListener('pointercancel', end);
+  canvas.addEventListener('pointerleave', end);
+
+  const ro = window.ResizeObserver ? new ResizeObserver(resize) : null;
+  ro?.observe(canvas);
+  resize();
+
+  return {
+    clear() { strokes.length = 0; total = 0; current = null; redraw(); onChange?.(); },
+    undo() { strokes.pop(); total = strokes.reduce((a, st) => a + st.length, 0); redraw(); onChange?.(); },
+    points: () => total,
+    strokes: () => strokes.map((st) => st.map((p) => [p[0], p[1]])),
+    destroy() { ro?.disconnect(); },
+  };
 }

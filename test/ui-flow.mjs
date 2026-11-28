@@ -22,6 +22,24 @@ const shot = (p, n) => p.screenshot({ path: `${SHOTS}/${n}.png`, fullPage: true 
 const settle = (p) => p.waitForTimeout(450);
 const step = (s) => console.log('✓', s);
 
+/** Imzo maydoniga sichqoncha bilan to'lqinsimon imzo chizadi va saqlaydi. */
+async function drawSignature(p, shotName) {
+  await p.waitForSelector('.sheet canvas.sig-pad');
+  await p.waitForTimeout(400);
+  const box = await p.locator('.sheet canvas.sig-pad').boundingBox();
+  const sx = box.x + box.width * 0.12; const sy = box.y + box.height * 0.55;
+  await p.mouse.move(sx, sy); await p.mouse.down();
+  for (let i = 1; i <= 40; i++) await p.mouse.move(sx + i * box.width * 0.016, sy + Math.sin(i / 2.5) * box.height * 0.22 - i * 0.6);
+  await p.mouse.up();
+  await p.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.35); await p.mouse.down();
+  for (let i = 1; i <= 15; i++) await p.mouse.move(box.x + box.width * (0.55 + i * 0.02), box.y + box.height * (0.35 + Math.cos(i / 2) * 0.12));
+  await p.mouse.up();
+  if (await p.isDisabled('.sheet [data-save]')) throw new Error('imzo saqlash tugmasi faol emas');
+  if (shotName) await shot(p, shotName);
+  await p.click('.sheet [data-save]');
+  await p.waitForSelector('.toast:has-text("Imzo saqlandi")');
+}
+
 // --- Ustoz ro'yxatdan o'tadi
 const T = await mk(2001, 'Aziza', '&last=Karimova');
 await T.waitForSelector('#reg');
@@ -81,12 +99,20 @@ step('ustoz tasdiqladi');
 // --- Baho qo'yish
 await T.click('[data-tab=grade]');
 await T.waitForSelector('#grade-form');
+// Imzosiz saqlab bo'lmaydi
+await T.click('#subject-chips .chip:text-is("Matematika")'); await T.click('.gp[data-g="5"]');
+if (!(await T.isDisabled('#grade-save'))) throw new Error('imzosiz saqlash tugmasi faol bo‘lmasligi kerak');
+await T.click('#sig-box [data-resign]');
+await drawSignature(T, '07b-signature-pad');
+await T.waitForSelector('#sig-box .sig-card');
+step('ustoz imzo chizdi');
 const grades = [[ 'Matematika', 5, 'A’lo! Uy vazifasi to‘liq bajarilgan' ], ['Matematika', 4, ''], ['Fizika', 3, 'Formulalarni takrorlang'], ['Ingliz tili', 5, '']];
 for (const [subj, g, c] of grades) {
   await T.click(`#subject-chips .chip:text-is("${subj}")`);
   await T.click(`.gp[data-g="${g}"]`);
   if (c) await T.fill('#grade-form textarea', c);
   if (g === 5 && subj === 'Matematika') { await settle(T); await shot(T, '08-teacher-grade-form'); }
+  if (await T.isDisabled('#grade-save')) throw new Error('saqlash tugmasi faol emas');
   await T.click('#grade-save');
   await T.waitForSelector('.toast'); await T.waitForSelector('#grade-form');
   await T.waitForTimeout(150);
@@ -110,6 +136,8 @@ await shot(T, '11-teacher-students');
 await T.click('[data-student]');
 await T.waitForSelector('[data-remove]'); await settle(T);
 await shot(T, '12-teacher-student-detail');
+await T.click('[data-tab=profile]'); await T.waitForSelector('#p-sig .sig-card'); await settle(T);
+await shot(T, '12b-teacher-profile-signature');
 await T.click('[data-tab=home]');
 await T.waitForSelector('.hero-value'); await settle(T);
 await shot(T, '13-teacher-home');
@@ -125,6 +153,12 @@ await S.click('[data-tab=grades]');
 await S.waitForSelector('[data-grade-id]');
 if (await S.$('[data-edit-grade], [data-del-grade]')) throw new Error('o‘quvchida tahrir tugmasi bor!');
 await settle(S); await shot(S, '15-student-grades');
+// Baho tafsiloti — ustoz imzosi bilan
+await S.click('[data-grade-id] .row-title');
+await S.waitForSelector('.sheet .sig-doc svg.sig-svg path'); await settle(S);
+await shot(S, '15b-student-grade-detail-signature');
+await S.click('.sheet [data-close]'); await S.waitForTimeout(300);
+step('o‘quvchi baho tafsilotida ustoz imzosini ko‘rdi');
 await S.click('[data-filter=subject_id] .chip:text-is("Fizika")');
 await S.waitForFunction(() => document.querySelectorAll('[data-grade-id]').length === 1);
 step('o‘quvchi baholarni ko‘rdi va filtrladi');
@@ -152,6 +186,7 @@ await S.fill('#join input', code2); await S.click('#join-btn'); await S.waitForS
 await T2.click('[data-tab=home]'); await T2.click('[data-tab=connect]'); await T2.waitForSelector('[data-approve]'); await T2.click('[data-approve]');
 await T2.waitForSelector('.empty b:text("Yangi so‘rovlar yo‘q")');
 await T2.click('[data-tab=grade]'); await T2.waitForSelector('#grade-form');
+await T2.click('#sig-box [data-resign]'); await drawSignature(T2);
 await T2.click('#subject-chips .chip:text-is("Kimyo")');
 await T2.click('.gp[data-g="2"]'); await T2.fill('#grade-form textarea', 'Laboratoriya ishini qayta topshiring'); await T2.click('#grade-save');
 await T2.waitForSelector('.toast');
@@ -183,7 +218,7 @@ await T.click('#subject-chips .chip:text-is("Tarix")');
 await T.click('.gp[data-g="5"]');
 await T.fill('#grade-form textarea', 'Referat');
 await settle(T); await shot(T, '19c-grade-student-subject-with-date');
-await T.click('#grade-save'); await T.waitForSelector('.toast:has-text("Baho saqlandi")');
+await T.click('#grade-save'); await T.waitForSelector('.toast:has-text("saqlandi")');
 await S.click('[data-tab=home]'); await S.click('[data-tab=grades]'); await S.waitForSelector('[data-grade-id]');
 await S.click('[data-filter=subject_id] .chip:text-is("Tarix")');
 await S.waitForFunction(() => document.querySelectorAll('[data-grade-id]').length === 1);
