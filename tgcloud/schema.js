@@ -76,7 +76,7 @@ export const connectionRequests = table('connection_requests', {
   studentIdx: index('idx_requests_student').on(t.studentId),
 }));
 
-// Baholar (0–5). Faqat ustoz yozadi.
+// Baholar (0–5). Faqat ustoz yozadi. Fan — ustozning o'z fani yoki o'quvchining o'z fani.
 export const grades = table('grades', {
   id:        integer('id').primaryKey({ autoIncrement: true }),
   teacherId: integer('teacher_id').notNull(),
@@ -84,6 +84,9 @@ export const grades = table('grades', {
   subjectId: integer('subject_id').notNull(),
   grade:     integer('grade').notNull(),
   comment:   text('comment').notNull().default(''),
+  // Bahoning sanasi va vaqti (ustoz tanlaydi, standart — qo'yilgan payt). Unix sekund.
+  // Nullable: mavjud jadvalga xavfsiz qo'shiladi; bo'sh bo'lsa created_at ishlatiladi.
+  gradedAt:  integer('graded_at'),
   createdAt: integer('created_at').notNull().default(sql`(unixepoch())`),
   updatedAt: integer('updated_at').notNull().default(sql`(unixepoch())`),
 }, (t) => ({
@@ -91,6 +94,7 @@ export const grades = table('grades', {
   studentIdx: index('idx_grades_student').on(t.studentId),
   subjectIdx: index('idx_grades_subject').on(t.subjectId),
   createdIdx: index('idx_grades_created').on(t.createdAt),
+  gradedIdx:  index('idx_grades_graded').on(t.gradedAt),
 }));
 
 // Brute-force himoyasi uchun oddiy hisoblagich (masalan, "join:<user_id>").

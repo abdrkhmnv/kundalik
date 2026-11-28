@@ -3,12 +3,12 @@
 import { db, sql, eq, and, now, first, num } from './database.js';
 import { grades } from '../schema.js';
 import { fail } from './errors.js';
-import { getOwnSubject } from './subjects.js';
+import { getGradableSubject } from './subjects.js';
 import { requireConnection, isConnected } from './connections.js';
 import { findUserById } from './users.js';
 import * as notify from './notify.js';
 import * as v from './validation.js';
-import { PAGE_SIZE_MAX } from './config.js';
+import { PAGE_SIZE_MAX, TIMEZONE_OFFSET_MINUTES } from './config.js';
 
 // Barcha ro'yxatlar uchun yagona SELECT (fan, ustoz va o'quvchi nomlari bilan).
 function mapRow(r) {
@@ -16,7 +16,8 @@ function mapRow(r) {
     id: num(r.id),
     grade: num(r.grade),
     comment: r.comment ?? '',
-    created_at: num(r.created_at),
+    graded_at: num(r.graded_at) || num(r.created_at), // baho sanasi va vaqti
+    created_at: num(r.created_at),                     // yozuv yaratilgan payt
     updated_at: num(r.updated_at),
     subject: { id: num(r.subject_id), name: r.subject_name ?? 'O‘chirilgan fan' },
     teacher: { id: num(r.teacher_id), full_name: `${r.t_first ?? ''} ${r.t_last ?? ''}`.trim() },
@@ -30,9 +31,16 @@ async function getOwnGrade(teacherId, gradeId) {
   return g;
 }
 
+const MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+function formatLocal(ts) {
+  const d = new Date((ts + TIMEZONE_OFFSET_MINUTES * 60) * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCDate()}-${MONTHS[d.getUTCMonth()]}, ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+}
+
 export async function getGradeView(gradeId) {
   const r = await db.get(sql`
-    SELECT g.id AS id, g.grade AS grade, g.comment AS comment, g.created_at AS created_at, g.updated_at AS updated_at,
+    SELECT g.id AS id, g.grade AS grade, g.comment AS comment, g.graded_at AS graded_at, g.created_at AS created_at, g.updated_at AS updated_at,
            g.subject_id AS subject_id, s.name AS subject_name,
            g.teacher_id AS teacher_id, t.first_name AS t_first, t.last_name AS t_last,
            g.student_id AS student_id, st.first_name AS s_first, st.last_name AS s_last
@@ -49,20 +57,23 @@ export async function createGrade(teacher, input) {
   const subjectId = v.id(input.subject_id, 'Fan');
   const value = v.grade(input.grade);
   const text = v.comment(input.comment);
+  const ts = now();
+  const gradedAt = v.gradeDate(input.graded_at, ts);
 
   await requireConnection(teacher.id, studentId);
-  const subject = await getOwnSubject(teacher.id, subjectId); // faqat ustozning o'z fani
+  // Ustozning o'z fani yoki shu o'quvchining o'z fani
+  const subject = await getGradableSubject(teacher.id, studentId, subjectId);
 
-  const ts = now();
   const row = first(await db.insert(grades).values({
-    teacherId: teacher.id, studentId, subjectId, grade: value, comment: text, createdAt: ts, updatedAt: ts,
+    teacherId: teacher.id, studentId, subjectId, grade: value, comment: text,
+    gradedAt, createdAt: ts, updatedAt: ts,
   }).returning().run());
 
   const student = await findUserById(studentId);
   if (student && input.notify !== false) {
     const open = await notify.openAppButton(student.telegramId, '📖 Baholarni ko‘rish');
     await notify.send(student.telegramId,
-      `⭐ <b>Yangi baho: ${value}</b>\n📘 ${notify.escapeHtml(subject.name)}\n👤 ${notify.escapeHtml(teacher.firstName)} ${notify.escapeHtml(teacher.lastName)}${text ? `\n💬 ${notify.escapeHtml(text)}` : ''}`,
+      `⭐ <b>Yangi baho: ${value}</b>\n📘 ${notify.escapeHtml(subject.name)}\n📅 ${formatLocal(gradedAt)}\n👤 ${notify.escapeHtml(teacher.firstName)} ${notify.escapeHtml(teacher.lastName)}${text ? `\n💬 ${notify.escapeHtml(text)}` : ''}`,
       open ? { reply_markup: { inline_keyboard: [[open]] } } : {});
   }
   return getGradeView(row?.id ?? (await db.get(sql`SELECT last_insert_rowid() AS id`)).id);
@@ -74,9 +85,10 @@ export async function updateGrade(teacher, input) {
   const patch = { updatedAt: now() };
   if (input.grade !== undefined) patch.grade = v.grade(input.grade);
   if (input.comment !== undefined) patch.comment = v.comment(input.comment);
+  if (input.graded_at !== undefined) patch.gradedAt = v.gradeDate(input.graded_at, current.gradedAt ?? current.createdAt);
   if (input.subject_id !== undefined) {
     const subjectId = v.id(input.subject_id, 'Fan');
-    await getOwnSubject(teacher.id, subjectId);
+    await getGradableSubject(teacher.id, current.studentId, subjectId);
     patch.subjectId = subjectId;
   }
   await db.update(grades).set(patch).where(and(eq(grades.id, current.id), eq(grades.teacherId, teacher.id))).run();
@@ -114,7 +126,7 @@ export async function listGrades(user, input = {}) {
   }
 
   const rows = await db.all(sql`
-    SELECT g.id AS id, g.grade AS grade, g.comment AS comment, g.created_at AS created_at, g.updated_at AS updated_at,
+    SELECT g.id AS id, g.grade AS grade, g.comment AS comment, g.graded_at AS graded_at, g.created_at AS created_at, g.updated_at AS updated_at,
            g.subject_id AS subject_id, s.name AS subject_name,
            g.teacher_id AS teacher_id, t.first_name AS t_first, t.last_name AS t_last,
            g.student_id AS student_id, st.first_name AS s_first, st.last_name AS s_last
@@ -125,7 +137,7 @@ export async function listGrades(user, input = {}) {
     WHERE (${teacherId} IS NULL OR g.teacher_id = ${teacherId})
       AND (${studentId} IS NULL OR g.student_id = ${studentId})
       AND (${subjectId} IS NULL OR g.subject_id = ${subjectId})
-    ORDER BY g.created_at DESC, g.id DESC
+    ORDER BY COALESCE(g.graded_at, g.created_at) DESC, g.id DESC
     LIMIT ${limit + 1} OFFSET ${offset}`);
 
   const items = rows.slice(0, limit).map((r) => {

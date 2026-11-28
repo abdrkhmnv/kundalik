@@ -14,7 +14,7 @@ const state = {
   sub: null,            // ichki ekran, masalan { name: 'student', id }
   pending: 0,           // ustozga kelgan so'rovlar soni (nav belgisi)
   joinCode: null,       // deep link orqali kelgan kod
-  gradeForm: { student_id: null, subject_id: null, grade: null, comment: '' },
+  gradeForm: { student_id: null, subject_id: null, grade: null, comment: '', when: '' },
   gradeFilter: { subject_id: null, teacher_id: null },
   renderId: 0,
 };
@@ -254,6 +254,22 @@ function skeleton() {
 }
 
 // ======================================================================
+// Sana/vaqt (datetime-local <-> unix sekund, qurilmaning mahalliy vaqti bo'yicha)
+// ======================================================================
+const nowSec = () => Math.floor(Date.now() / 1000);
+function toLocalInput(ts) {
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+function fromLocalInput(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value || '');
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
+  return Number.isNaN(d.getTime()) ? null : Math.floor(d.getTime() / 1000);
+}
+
+// ======================================================================
 // Umumiy komponentlar
 // ======================================================================
 function pageHead(title, sub = '', right = '') {
@@ -316,7 +332,7 @@ function gradeRow(g, { who = 'student', actions = false } = {}) {
     ${gradeBadge(g.grade)}
     <div class="row-main">
       <div class="row-title">${g.subject.name}</div>
-      <div class="row-sub">${who ? html`${person} · ` : ''}${formatDate(g.created_at)}${g.updated_at > g.created_at + 1 ? ' · tahrirlangan' : ''}</div>
+      <div class="row-sub">${who ? html`${person} · ` : ''}${formatDate(g.graded_at ?? g.created_at)}${g.updated_at > g.created_at + 1 ? ' · tahrirlangan' : ''}</div>
       ${g.comment ? html`<div class="row-comment">${g.comment}</div>` : ''}
     </div>
     ${actions && g.editable !== false ? html`<div class="row-actions">
@@ -377,6 +393,8 @@ function editGradeSheet(g, onChange) {
     <h3 class="sheet-title">Bahoni tahrirlash</h3>
     <p class="sheet-text">${g.student.full_name} · ${g.subject.name}</p>
     <div class="field">${gradePicker(value)}</div>
+    <label class="field"><span class="field-label">Sana va vaqt</span>
+      <input class="input" type="datetime-local" name="when" value="${toLocalInput(g.graded_at ?? g.created_at)}" max="${toLocalInput(nowSec() + 86400)}"></label>
     <label class="field"><span class="field-label">Izoh <span class="counter" data-counter="comment"></span></span>
       <textarea class="textarea" name="comment" maxlength="500" placeholder="Ixtiyoriy izoh">${g.comment}</textarea></label>
     <div class="btn-row"><button class="btn ghost" data-close>Bekor qilish</button><button class="btn" data-save>Saqlash</button></div>`), {
@@ -387,7 +405,9 @@ function editGradeSheet(g, onChange) {
       const save = el.querySelector('[data-save]');
       save.onclick = () => withLoading(save, async () => {
         try {
-          await api.updateGrade({ id: g.id, grade: value, comment: el.querySelector('textarea').value });
+          const gradedAt = fromLocalInput(el.querySelector('input[name=when]').value);
+          if (!gradedAt) { toast('Sana va vaqtni to‘g‘ri kiriting', 'err'); return; }
+          await api.updateGrade({ id: g.id, grade: value, comment: el.querySelector('textarea').value, graded_at: gradedAt });
           closeSheet(); toast('Baho yangilandi'); onChange();
         } catch (err) { toast(err.message, 'err'); }
       });
@@ -519,22 +539,44 @@ async function teacherGrade() {
   ]);
   const f = state.gradeForm;
   if (!students.some((s) => s.id === f.student_id)) f.student_id = students.length === 1 ? students[0].id : null;
-  if (!subjects.some((s) => s.id === f.subject_id)) f.subject_id = subjects.length === 1 ? subjects[0].id : null;
+
+  // Tanlangan o'quvchi uchun mumkin bo'lgan fanlar: ustozning fanlari + o'quvchining o'z fanlari
+  const studentSubjects = () => students.find((s) => s.id === f.student_id)?.subjects ?? [];
+  const allowed = () => [...subjects, ...studentSubjects()];
+  const fixSubject = () => {
+    const list = allowed();
+    if (!list.some((s) => s.id === f.subject_id)) f.subject_id = list.length === 1 ? list[0].id : null;
+  };
+  fixSubject();
 
   let historyItems = history.items;
   let nextOffset = history.next_offset;
 
+  const chip = (s) => html`<button type="button" class="chip ${f.subject_id === s.id ? 'active' : ''}" data-v="${s.id}">${s.name}</button>`;
+  const subjectChips = () => {
+    const own = subjects;
+    const st = studentSubjects();
+    if (!f.student_id) return html`<div class="hint" style="margin-top:0">Avval o‘quvchini tanlang</div>`;
+    if (!own.length && !st.length) {
+      return html`<div class="hint" style="margin-top:0">Fanlar yo‘q. <button type="button" class="section-link" data-go="subjects">Fan qo‘shish</button></div>`;
+    }
+    return html`
+      ${own.length ? html`<div class="sub-label">Mening fanlarim</div><div class="chips wrap">${own.map(chip)}</div>` : ''}
+      ${st.length ? html`<div class="sub-label">O‘quvchi fanlari</div><div class="chips wrap">${st.map(chip)}</div>` : ''}`;
+  };
+
   const formHtml = !students.length
     ? html`<div class="card">${emptyState('users', 'Hali o‘quvchilar yo‘q', 'Baho qo‘yish uchun avval o‘quvchini ulang', html`<button class="btn" data-go="connect">${icon('link', 18)} O‘quvchi taklif qilish</button>`)}</div>`
-    : !subjects.length
-      ? html`<div class="card">${emptyState('book', 'Hali fanlar yo‘q', 'Baho qo‘yish uchun avval fan qo‘shing', html`<button class="btn" data-go="subjects">${icon('plus', 18)} Fan qo‘shish</button>`)}</div>`
-      : html`<form class="card" id="grade-form" novalidate>
+    : html`<form class="card" id="grade-form" novalidate>
           <div class="field"><span class="field-label">1. O‘quvchi</span>
             <div class="chips" data-pick="student_id">${students.map((s) => html`<button type="button" class="chip ${f.student_id === s.id ? 'active' : ''}" data-v="${s.id}">${s.full_name}</button>`)}</div></div>
           <div class="field"><span class="field-label">2. Fan</span>
-            <div class="chips" data-pick="subject_id">${subjects.map((s) => html`<button type="button" class="chip ${f.subject_id === s.id ? 'active' : ''}" data-v="${s.id}">${s.name}</button>`)}</div></div>
+            <div id="subject-chips" data-pick="subject_id">${subjectChips()}</div></div>
           <div class="field"><span class="field-label">3. Baho</span>${gradePicker(f.grade)}</div>
-          <label class="field"><span class="field-label">4. Izoh (ixtiyoriy) <span class="counter" data-counter="comment"></span></span>
+          <label class="field"><span class="field-label">4. Sana va vaqt
+              <button type="button" class="counter section-link" data-now>Hozir</button></span>
+            <input class="input" type="datetime-local" name="when" value="${f.when || toLocalInput(nowSec())}" max="${toLocalInput(nowSec() + 86400)}"></label>
+          <label class="field"><span class="field-label">5. Izoh (ixtiyoriy) <span class="counter" data-counter="comment"></span></span>
             <textarea class="textarea" name="comment" maxlength="500" placeholder="Masalan: Uy vazifasi a’lo bajarilgan">${f.comment}</textarea></label>
           <button class="btn block" type="submit" id="grade-save">${icon('check', 19, 2.3)} Saqlash</button>
         </form>`;
@@ -571,24 +613,45 @@ async function teacherGrade() {
 
       if (!form) return;
       const save = form.querySelector('#grade-save');
+      const subjectBox = form.querySelector('#subject-chips');
       const validate = () => { save.disabled = !(f.student_id && f.subject_id && f.grade !== null); };
-      form.querySelectorAll('[data-pick]').forEach((group) => {
-        group.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
-          f[group.dataset.pick] = Number(c.dataset.v);
-          group.querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
+
+      const bindSubjects = () => {
+        bindCommon(subjectBox);
+        subjectBox.querySelectorAll('.chip').forEach((c) => c.addEventListener('click', () => {
+          f.subject_id = Number(c.dataset.v);
+          subjectBox.querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
           haptic('select'); validate();
         }));
-      });
+      };
+      bindSubjects();
+
+      form.querySelectorAll('[data-pick=student_id] .chip').forEach((c) => c.addEventListener('click', () => {
+        f.student_id = Number(c.dataset.v);
+        form.querySelectorAll('[data-pick=student_id] .chip').forEach((x) => x.classList.toggle('active', x === c));
+        fixSubject();
+        subjectBox.innerHTML = String(subjectChips());
+        bindSubjects();
+        haptic('select'); validate();
+      }));
+
       bindPicker(form, (g) => { f.grade = g; validate(); });
       bindCounter(form);
       const ta = form.querySelector('textarea');
       ta.addEventListener('input', () => { f.comment = ta.value; });
+      const when = form.querySelector('input[name=when]');
+      when.addEventListener('change', () => { f.when = when.value; });
+      form.querySelector('[data-now]').onclick = () => { f.when = ''; when.value = toLocalInput(nowSec()); haptic('select'); };
+
       form.addEventListener('submit', (e) => {
         e.preventDefault();
+        const gradedAt = f.when ? fromLocalInput(f.when) : undefined;
+        if (f.when && !gradedAt) { toast('Sana va vaqtni to‘g‘ri kiriting', 'err'); return; }
         withLoading(save, async () => {
           try {
-            await api.createGrade({ student_id: f.student_id, subject_id: f.subject_id, grade: f.grade, comment: f.comment });
+            await api.createGrade({ student_id: f.student_id, subject_id: f.subject_id, grade: f.grade, comment: f.comment, graded_at: gradedAt });
             toast('Baho saqlandi');
+            // Sana saqlanib qoladi — bir darsga bir nechta o'quvchini baholash qulay bo'lishi uchun
             f.grade = null; f.comment = '';
             refresh();
           } catch (err) { toast(err.message, 'err'); }
@@ -615,14 +678,14 @@ async function subjectsView() {
         <input class="input" name="name" maxlength="60" placeholder="Fan nomi, masalan: Matematika" required>
         <button class="btn" type="submit" aria-label="Qo‘shish">${icon('plus', 20, 2.3)} Qo‘shish</button>
       </form>
-      ${isTeacher ? html`<div class="hint">Baho faqat shu yerdagi fanlaringiz bo‘yicha qo‘yiladi.</div>`
-        : html`<div class="hint">Bu sizning shaxsiy fanlar ro‘yxatingiz. Sizga ulangan ustozlar uni ko‘ra oladi, lekin baho faqat ustozning o‘z fanlari bo‘yicha qo‘yiladi.</div>`}
+      ${isTeacher ? html`<div class="hint">Baho shu fanlaringiz yoki o‘quvchining o‘zi qo‘shgan fanlari bo‘yicha qo‘yiladi.</div>`
+        : html`<div class="hint">Bu sizning shaxsiy fanlar ro‘yxatingiz. Sizga ulangan ustozlar uni ko‘radi va shu fanlar bo‘yicha ham baho qo‘ya oladi. Baho qo‘yilgan fanni o‘chirib bo‘lmaydi.</div>`}
       <div class="section">
         ${items.length ? html`<div class="list stagger">${items.map((s) => html`
           <div class="row">
             <div class="sq">${icon('book', 20)}</div>
             <div class="row-main"><div class="row-title">${s.name}</div>
-              <div class="row-sub">${isTeacher ? (s.grade_count ? html`${s.grade_count} ta baho · o‘rtacha ${avgText(s.average)}` : 'Hozircha baholar yo‘q') : `Qo‘shilgan: ${formatDate(s.created_at, false)}`}</div></div>
+              <div class="row-sub">${s.grade_count ? html`${s.grade_count} ta baho · o‘rtacha ${avgText(s.average)}` : (isTeacher ? 'Hozircha baholar yo‘q' : `Qo‘shilgan: ${formatDate(s.created_at, false)}`)}</div></div>
             <div class="row-actions">
               <button class="icon-btn" data-rename="${s.id}" aria-label="Tahrirlash">${icon('edit', 18)}</button>
               <button class="icon-btn danger" data-delete="${s.id}" aria-label="O‘chirish">${icon('trash', 18)}</button>
@@ -649,7 +712,7 @@ async function subjectsView() {
         const s = byId.get(b.dataset.delete);
         const yes = await confirmSheet({
           title: 'Fanni o‘chirish',
-          text: s.grade_count ? `“${s.name}” fani va unga qo‘yilgan ${s.grade_count} ta baho butunlay o‘chiriladi.` : `“${s.name}” fani ro‘yxatdan o‘chiriladi.`,
+          text: s.grade_count && isTeacher ? `“${s.name}” fani va unga siz qo‘ygan ${s.grade_count} ta baho butunlay o‘chiriladi.` : `“${s.name}” fani ro‘yxatdan o‘chiriladi.`,
           ok: 'O‘chirish', danger: true,
         });
         if (!yes) return;

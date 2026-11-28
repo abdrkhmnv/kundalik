@@ -397,3 +397,8 @@ button.row:active { background: var(--surface-2); }
 
 /* Baho qatorlarida sana va ism to'liq ko'rinsin */
 .row[data-grade-id] .row-sub { white-space: normal; }
+
+.sub-label { font-size: 12px; font-weight: 600; color: var(--hint); margin: 4px 4px 8px; }
+.sub-label + .chips, .chips + .sub-label { margin-top: 0; }
+.chips.wrap + .sub-label { margin-top: 12px; }
+input[type="datetime-local"].input { min-height: 50px; }

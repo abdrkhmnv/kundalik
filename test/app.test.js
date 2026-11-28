@@ -248,11 +248,37 @@ test('Baho validatsiyasi (server tomonida 0–5)', async () => {
   assert.equal((await call('createGrade', { student_id: student.id, subject_id: math.id, grade: 3, comment: 'x'.repeat(501) }, tTg)).code, 'BAD_INPUT');
 });
 
-test('Baho faqat ustozning o‘z fani va bog‘langan o‘quvchiga qo‘yiladi', async () => {
+test('Baho: ustoz fani yoki shu o‘quvchining fani, faqat bog‘langan o‘quvchiga', async () => {
   const { tTg, sTg, student } = await setupPair();
+  // O'quvchi qo'shgan fanga ustoz baho qo'ya oladi
   const studentSubject = (await ok('createSubject', { name: 'Kimyo' }, sTg)).subject;
-  assert.equal((await call('createGrade', { student_id: student.id, subject_id: studentSubject.id, grade: 5 }, tTg)).code, 'NOT_FOUND',
-    'o‘quvchi qo‘shgan fan baho huquqini bermaydi');
+  const g = (await ok('createGrade', { student_id: student.id, subject_id: studentSubject.id, grade: 5 }, tTg)).grade;
+  assert.equal(g.subject.name, 'Kimyo');
+  // O'quvchi fani ustozning fanlar ro'yxatiga qo'shilmaydi
+  assert.equal((await ok('listSubjects', {}, tTg)).items.length, 0);
+  // O'quvchi ro'yxatida shu fanga qo'yilgan baholar soni ko'rinadi
+  assert.equal((await ok('listSubjects', {}, sTg)).items[0].grade_count, 1);
+  // O'quvchi baholangan fanini o'chira olmaydi (baholar yo'qolmasligi uchun), lekin nomini o'zgartira oladi
+  assert.equal((await call('deleteSubject', { id: studentSubject.id }, sTg)).code, 'HAS_GRADES');
+  await ok('updateSubject', { id: studentSubject.id, name: 'Organik kimyo' }, sTg);
+  assert.equal((await ok('listGrades', {}, sTg)).items[0].subject.name, 'Organik kimyo');
+  // Ustoz listConnections'da o'quvchi fanlarini oladi
+  assert.deepEqual((await ok('listConnections', {}, tTg)).items[0].subjects.map((x) => x.name), ['Organik kimyo']);
+
+  // Boshqa (ulangan) o'quvchining fani bilan bu o'quvchiga baho qo'yib bo'lmaydi
+  const s2Tg = tgUser();
+  await ok('register', { first_name: 'Malika', last_name: 'R', role: 'student' }, s2Tg);
+  const { code } = await ok('createInviteCode', {}, tTg);
+  const { request } = await ok('sendJoinRequest', { code: code.code }, s2Tg);
+  await ok('respondJoinRequest', { id: request.id, action: 'approve' }, tTg);
+  const s2Subject = (await ok('createSubject', { name: 'Musiqa' }, s2Tg)).subject;
+  assert.equal((await call('createGrade', { student_id: student.id, subject_id: s2Subject.id, grade: 5 }, tTg)).code, 'NOT_FOUND');
+  assert.equal((await call('updateGrade', { id: g.id, subject_id: s2Subject.id }, tTg)).code, 'NOT_FOUND');
+  // Begona ustoz fani ham yo'q
+  const t2 = tgUser();
+  await ok('register', { first_name: 'Bobur', last_name: 'M', role: 'teacher' }, t2);
+  const t2Subject = (await ok('createSubject', { name: 'Geografiya' }, t2)).subject;
+  assert.equal((await call('createGrade', { student_id: student.id, subject_id: t2Subject.id, grade: 5 }, tTg)).code, 'NOT_FOUND');
 
   const stranger = tgUser();
   const s2 = (await ok('register', { first_name: 'Begona', last_name: 'O‘quvchi', role: 'student' }, stranger)).user;
@@ -262,9 +288,9 @@ test('Baho faqat ustozning o‘z fani va bog‘langan o‘quvchiga qo‘yiladi',
   // Bog'lanishdan chiqarilgandan keyin baho qo'yib bo'lmaydi, tarix esa saqlanadi
   await ok('createGrade', { student_id: student.id, subject_id: math.id, grade: 4 }, tTg);
   await ok('removeStudent', { student_id: student.id }, tTg);
-  assert.equal((await ok('listConnections', {}, tTg)).items.length, 0);
+  assert.ok(!(await ok('listConnections', {}, tTg)).items.some((x) => x.id === student.id));
   assert.equal((await call('createGrade', { student_id: student.id, subject_id: math.id, grade: 5 }, tTg)).code, 'NOT_CONNECTED');
-  assert.equal((await ok('listGrades', {}, sTg)).items.length, 1);
+  assert.equal((await ok('listGrades', {}, sTg)).items.length, 2, 'baholar tarixi saqlanadi');
   assert.equal((await call('studentDetail', { student_id: student.id }, tTg)).code, 'NOT_CONNECTED');
 });
 
@@ -500,4 +526,36 @@ test('Kod tasodifiyligi: 10 ta kod — hammasi 6 xonali va xilma-xil', async () 
   assert.ok(seen.size >= 9);
   // Chastota cheklovi
   assert.equal((await call('createInviteCode', {}, t)).code, 'TOO_MANY');
+});
+
+test('Baho sanasi va vaqti saqlanadi va tahrirlanadi', async () => {
+  const { tTg, sTg, student } = await setupPair();
+  const math = (await ok('createSubject', { name: 'Matematika' }, tTg)).subject;
+  const nowSec = Math.floor(Date.now() / 1000);
+
+  // Sana berilmasa — hozirgi vaqt
+  const a = (await ok('createGrade', { student_id: student.id, subject_id: math.id, grade: 4 }, tTg)).grade;
+  assert.ok(Math.abs(a.graded_at - nowSec) <= 2);
+  assert.ok(a.created_at > 0);
+
+  // O'tgan dars uchun sana va vaqt (3 kun oldin, 09:30 — aniq sekundgacha saqlanadi)
+  const past = nowSec - 3 * 86400;
+  const b = (await ok('createGrade', { student_id: student.id, subject_id: math.id, grade: 5, graded_at: past }, tTg)).grade;
+  assert.equal(b.graded_at, past);
+  const msg = apiCalls.filter((c) => c.method === 'sendMessage' && c.params.chat_id === sTg.id).at(-1);
+  assert.match(msg.params.text, /📅 \d{1,2}-[a-z]+, \d{2}:\d{2}/);
+
+  // Ro'yxat baho sanasi bo'yicha tartiblanadi (yangi — birinchi)
+  assert.deepEqual((await ok('listGrades', {}, sTg)).items.map((g) => g.id), [a.id, b.id]);
+
+  // Sanani tahrirlash
+  const newer = nowSec - 3600;
+  assert.equal((await ok('updateGrade', { id: b.id, graded_at: newer }, tTg)).grade.graded_at, newer);
+  assert.deepEqual((await ok('listGrades', {}, sTg)).items.map((g) => g.id), [a.id, b.id]);
+
+  // Noto'g'ri sanalar
+  for (const bad of [nowSec + 3 * 86400, 100, 'ertaga', 1.5]) {
+    assert.equal((await call('createGrade', { student_id: student.id, subject_id: math.id, grade: 3, graded_at: bad }, tTg)).code, 'BAD_DATE', String(bad));
+  }
+  assert.equal((await call('updateGrade', { id: a.id, graded_at: nowSec + 5 * 86400 }, tTg)).code, 'BAD_DATE');
 });

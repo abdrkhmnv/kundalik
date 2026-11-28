@@ -83,7 +83,7 @@ await T.click('[data-tab=grade]');
 await T.waitForSelector('#grade-form');
 const grades = [[ 'Matematika', 5, 'A’lo! Uy vazifasi to‘liq bajarilgan' ], ['Matematika', 4, ''], ['Fizika', 3, 'Formulalarni takrorlang'], ['Ingliz tili', 5, '']];
 for (const [subj, g, c] of grades) {
-  await T.click(`[data-pick=subject_id] .chip:text-is("${subj}")`);
+  await T.click(`#subject-chips .chip:text-is("${subj}")`);
   await T.click(`.gp[data-g="${g}"]`);
   if (c) await T.fill('#grade-form textarea', c);
   if (g === 5 && subj === 'Matematika') { await settle(T); await shot(T, '08-teacher-grade-form'); }
@@ -152,6 +152,7 @@ await S.fill('#join input', code2); await S.click('#join-btn'); await S.waitForS
 await T2.click('[data-tab=home]'); await T2.click('[data-tab=connect]'); await T2.waitForSelector('[data-approve]'); await T2.click('[data-approve]');
 await T2.waitForSelector('.empty b:text("Yangi so‘rovlar yo‘q")');
 await T2.click('[data-tab=grade]'); await T2.waitForSelector('#grade-form');
+await T2.click('#subject-chips .chip:text-is("Kimyo")');
 await T2.click('.gp[data-g="2"]'); await T2.fill('#grade-form textarea', 'Laboratoriya ishini qayta topshiring'); await T2.click('#grade-save');
 await T2.waitForSelector('.toast');
 await S.click('[data-tab=grades]'); await S.waitForSelector('[data-filter=teacher_id]');
@@ -174,6 +175,27 @@ const hasTarix = await T.$$eval('.chip', (c) => c.some((x) => x.textContent.incl
 if (rows !== 5 || editBtns !== 4 || !hasTarix) throw new Error(`o‘quvchi sahifasi: baholar=${rows}, tahrir=${editBtns}, Tarix=${hasTarix}`);
 await shot(T, '19b-teacher-sees-all-grades');
 step('ustoz barcha ustozlar baholari va o‘quvchi fanlarini ko‘rdi (begona baho tahrirlanmaydi)');
+
+// --- Ustoz o'quvchi qo'shgan fanga, kechagi sana va vaqt bilan baho qo'yadi
+await T.click('[data-tab=grade]'); await T.waitForSelector('#grade-form');
+await T.click('#subject-chips .chip:text-is("Tarix")');
+await T.click('.gp[data-g="5"]');
+const y = new Date(Date.now() - 86400000); const pad = (n) => String(n).padStart(2, '0');
+await T.fill('input[name=when]', `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}T09:30`);
+await T.dispatchEvent('input[name=when]', 'change');
+await T.fill('#grade-form textarea', 'Kechagi dars: referat');
+await settle(T); await shot(T, '19c-grade-student-subject-with-date');
+await T.click('#grade-save'); await T.waitForSelector('.toast:has-text("Baho saqlandi")');
+await S.click('[data-tab=home]'); await S.click('[data-tab=grades]'); await S.waitForSelector('[data-grade-id]');
+await S.click('[data-filter=subject_id] .chip:text-is("Tarix")');
+await S.waitForFunction(() => document.querySelectorAll('[data-grade-id]').length === 1);
+const sub = await S.textContent('[data-grade-id] .row-sub');
+if (!sub.includes('Kecha, 09:30')) throw new Error('sana/vaqt noto‘g‘ri: ' + sub);
+await S.click('[data-tab=subjects]'); await S.waitForSelector('[data-delete]');
+await S.click('[data-delete]'); await S.click('.sheet [data-act=yes]');
+await S.waitForSelector('.toast.err'); await settle(S);
+await shot(S, '19d-student-cannot-delete-graded-subject');
+step('o‘quvchi fanida, tanlangan sana/vaqt bilan baho; baholangan fan o‘chirilmaydi');
 
 // --- Dark mode
 const D = await mk(3001, 'Jasur', '&theme=dark');

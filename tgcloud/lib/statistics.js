@@ -42,7 +42,7 @@ export async function studentStats(studentId, teacherId = null) {
   const bySubject = await db.all(sql`
     SELECT g.subject_id AS subject_id, s.name AS subject_name,
            g.teacher_id AS teacher_id, u.first_name AS t_first, u.last_name AS t_last,
-           COUNT(*) AS c, SUM(g.grade) AS s, MAX(g.grade) AS hi, MIN(g.grade) AS lo, MAX(g.created_at) AS last_at
+           COUNT(*) AS c, SUM(g.grade) AS s, MAX(g.grade) AS hi, MIN(g.grade) AS lo, MAX(COALESCE(g.graded_at, g.created_at)) AS last_at
     FROM grades g
     LEFT JOIN subjects s ON s.id = g.subject_id
     LEFT JOIN users u ON u.id = g.teacher_id

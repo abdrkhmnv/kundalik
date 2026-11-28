@@ -1,6 +1,6 @@
 // Fanlar: har bir foydalanuvchi (ustoz ham, o'quvchi ham) o'z fanlarini mustaqil boshqaradi.
-// O'quvchi qo'shgan fan ustozga ko'rinmaydi va baho qo'yish huquqini bermaydi —
-// baho faqat ustozning O'Z fani (subjects.owner_id = teacher.id) bo'yicha qo'yiladi.
+// O'quvchi qo'shgan fan ustozning fanlar ro'yxatiga qo'shilmaydi. Ustoz baho qo'yishi mumkin bo'lgan
+// fanlar: o'zining fanlari + baholanayotgan (ulangan) o'quvchining o'z fanlari (getGradableSubject).
 
 import { db, sql, eq, and, now, first, num, isUniqueViolation } from './database.js';
 import { subjects, grades } from '../schema.js';
@@ -32,11 +32,20 @@ export async function listSubjects(user) {
       average: num(r.grade_count) ? Math.round((num(r.grade_sum) / num(r.grade_count)) * 100) / 100 : null,
     }));
   }
+  // O'quvchi: o'z fanlari + ustozlar shu fanlarga qo'ygan baholar soni
   const rows = await db.all(sql`
-    SELECT id, name, created_at FROM subjects
-    WHERE owner_id = ${user.id}
-    ORDER BY name COLLATE NOCASE ASC`);
-  return rows.map((r) => ({ id: num(r.id), name: r.name, created_at: num(r.created_at), grade_count: 0, average: null }));
+    SELECT s.id AS id, s.name AS name, s.created_at AS created_at,
+           COUNT(g.id) AS grade_count, SUM(g.grade) AS grade_sum
+    FROM subjects s
+    LEFT JOIN grades g ON g.subject_id = s.id AND g.student_id = ${user.id}
+    WHERE s.owner_id = ${user.id}
+    GROUP BY s.id
+    ORDER BY s.name COLLATE NOCASE ASC`);
+  return rows.map((r) => ({
+    id: num(r.id), name: r.name, created_at: num(r.created_at),
+    grade_count: num(r.grade_count),
+    average: num(r.grade_count) ? Math.round((num(r.grade_sum) / num(r.grade_count)) * 100) / 100 : null,
+  }));
 }
 
 export async function getOwnSubject(ownerId, subjectId) {
@@ -44,6 +53,26 @@ export async function getOwnSubject(ownerId, subjectId) {
     .where(and(eq(subjects.id, subjectId), eq(subjects.ownerId, ownerId))).get();
   if (!s) fail('Fan topilmadi', 'NOT_FOUND');
   return s;
+}
+
+/**
+ * Ustoz shu o'quvchiga baho qo'yishi mumkin bo'lgan fan: ustozning o'z fani
+ * yoki o'quvchining o'z fani. Ulanish alohida tekshiriladi (requireConnection).
+ */
+export async function getGradableSubject(teacherId, studentId, subjectId) {
+  const s = await db.select().from(subjects).where(eq(subjects.id, subjectId)).get();
+  if (!s || (s.ownerId !== teacherId && s.ownerId !== studentId)) fail('Fan topilmadi', 'NOT_FOUND');
+  return s;
+}
+
+/** Ustozga ulangan barcha o'quvchilarning o'z fanlari: [{ id, name, owner_id }]. */
+export async function subjectsOfStudents(teacherId) {
+  const rows = await db.all(sql`
+    SELECT s.id AS id, s.name AS name, s.owner_id AS owner_id
+    FROM subjects s
+    JOIN connections c ON c.student_id = s.owner_id AND c.teacher_id = ${teacherId} AND c.status = 'active'
+    ORDER BY s.name COLLATE NOCASE ASC`);
+  return rows.map((r) => ({ id: num(r.id), name: r.name, owner_id: num(r.owner_id) }));
 }
 
 async function ensureUniqueName(ownerId, name, exceptId = null) {
@@ -95,6 +124,10 @@ export async function deleteSubject(user, input) {
   if (user.role === 'teacher') {
     removedGrades = await db.$count(grades, and(eq(grades.subjectId, subjectId), eq(grades.teacherId, user.id)));
     await db.delete(grades).where(and(eq(grades.subjectId, subjectId), eq(grades.teacherId, user.id))).run();
+  } else {
+    // O'quvchi baholarni o'chira olmaydi: fanga ustoz baho qo'ygan bo'lsa, fan o'chirilmaydi.
+    const graded = await db.$count(grades, eq(grades.subjectId, subjectId));
+    if (graded > 0) fail(`Bu fanga ustoz ${graded} ta baho qo‘ygan, shuning uchun uni o‘chirib bo‘lmaydi. Nomini o‘zgartirishingiz mumkin.`, 'HAS_GRADES');
   }
   await db.delete(subjects).where(and(eq(subjects.id, subjectId), eq(subjects.ownerId, user.id))).run();
   return { id: subjectId, removed_grades: removedGrades };
