@@ -1,0 +1,90 @@
+# Kundalik — GitHub'dan Telegram Serverless'ga avtomatik deploy.
+#
+# Sozlash (bir marta): GitHub → repo → Settings → Secrets and variables → Actions →
+#   New repository secret → Name: TGCLOUD_TOKEN, Value: @BotFather → Serverless → CLI Access token
+#
+# Ishlash tartibi:
+#   - main'ga push bo'lganda: testlar → tgcloud fetch → tgcloud push
+#   - Actions → "Deploy" → "Run workflow": qo'lda ishga tushirish; "migrate" ni belgilasangiz
+#     database sxemasi ham yangilanadi (schema.js o'zgarganda kerak).
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tgcloud/**'
+      - 'frontend/**'
+      - 'tgcloud.jsonc'
+      - 'package.json'
+      - 'test/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+    inputs:
+      migrate:
+        description: 'Database sxemasini ham yangilash (tgcloud migrate --yes)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: tgcloud-deploy
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Testlar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Backend testlari
+        run: npm test
+
+  deploy:
+    name: Telegram Serverless'ga deploy
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+    steps:
+      - name: Token borligini tekshirish
+        id: token
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then
+            echo "::warning::TGCLOUD_TOKEN secret qo'shilmagan — deploy o'tkazib yuborildi. README'dagi 'GitHub orqali deploy' bo'limiga qarang."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.token.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.token.outputs.ok == 'true'
+        with:
+          node-version: 22
+
+      - name: CLI o'rnatish
+        if: steps.token.outputs.ok == 'true'
+        run: npm install --no-audit --no-fund
+
+      - name: Bulut holatini olish
+        if: steps.token.outputs.ok == 'true'
+        run: npx tgcloud fetch
+
+      - name: Deploy (backend + Mini App)
+        if: steps.token.outputs.ok == 'true'
+        run: npx tgcloud push
+
+      - name: Sxema o'zgarishlari (faqat ko'rish)
+        if: steps.token.outputs.ok == 'true'
+        run: npx tgcloud migrate --dry-run || true
+
+      - name: Database migratsiyasi
+        if: steps.token.outputs.ok == 'true' && github.event_name == 'workflow_dispatch' && inputs.migrate
+        run: npx tgcloud migrate --yes

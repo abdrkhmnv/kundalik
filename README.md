@@ -93,6 +93,20 @@ Shundan so‘ng botga `/start` yuboring — **📖 Kundalikni ochish** tugmasi M
 
 > Eslatma: deploy hech qachon database’ni o‘zgartirmaydi. `schema.js` o‘zgarsa, `npx tgcloud migrate` alohida bajariladi.
 
+### GitHub orqali avtomatik deploy
+
+`.github/workflows/deploy.yml` har safar `main` ga kod yuborilganda testlarni ishlatadi, so‘ng `tgcloud push` qiladi. Bir marta sozlash kerak:
+
+1. @BotFather → botingiz → **Serverless → CLI Access** → tokenni nusxalang (`app<id>:<secret>`).
+2. GitHub → repo → **Settings → Secrets and variables → Actions → New repository secret**:
+   - Name: `TGCLOUD_TOKEN`
+   - Secret: tokenning o‘zi
+3. **Actions → Deploy → Run workflow** — birinchi deployni qo‘lda ishga tushiring. `schema.js` o‘zgargan bo‘lsa, **migrate** belgisini qo‘ying.
+
+Token qo‘shilmagan bo‘lsa, workflow faqat testlarni ishlatadi va deployni o‘tkazib yuboradi.
+
+> GitHub deploy qilgandan keyin Termux’dan `push` qilsangiz “rejected” chiqishi mumkin — avval `git pull` va `npx tgcloud fetch` qiling.
+
 ---
 
 ## Lokal ishlab chiqish va testlar
