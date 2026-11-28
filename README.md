@@ -17,7 +17,7 @@ Loyiha to‘liq **Telegram Serverless (tgcloud)** ustida ishlaydi: backend, data
 | So‘rovni tasdiqlash / rad etish (Mini App’da yoki bot xabaridagi tugmalar bilan) | ✅ | — |
 | O‘quvchini bog‘lanishdan chiqarish | ✅ | — |
 | O‘z fanlarini qo‘shish, tahrirlash, o‘chirish | ✅ | ✅ |
-| Baho qo‘yish / tahrirlash / o‘chirish (0–5, izoh bilan) | ✅ | — |
+| Baho qo‘yish / tahrirlash / o‘chirish (0–5, izoh bilan; sana va vaqt avtomatik yoziladi va o‘zgartirilmaydi) | ✅ | — |
 | Baholarni ko‘rish, fan va ustoz bo‘yicha filtrlash | ✅ (ulangan o‘quvchining barcha ustozlardan olgan baholari; tahrirlash — faqat o‘zi qo‘yganlarini) | ✅ (o‘ziga qo‘yilganlar) |
 | Ulangan o‘quvchining o‘z fanlar ro‘yxatini ko‘rish | ✅ | — |
 | Statistika: jami, o‘rtacha, eng yuqori/past, fanlar bo‘yicha, taqsimot, oxirgi baholar | ✅ | ✅ |

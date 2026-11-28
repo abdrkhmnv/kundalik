@@ -176,26 +176,31 @@ if (rows !== 5 || editBtns !== 4 || !hasTarix) throw new Error(`o‘quvchi sahif
 await shot(T, '19b-teacher-sees-all-grades');
 step('ustoz barcha ustozlar baholari va o‘quvchi fanlarini ko‘rdi (begona baho tahrirlanmaydi)');
 
-// --- Ustoz o'quvchi qo'shgan fanga, kechagi sana va vaqt bilan baho qo'yadi
+// --- Ustoz o'quvchi qo'shgan fanga baho qo'yadi; sana/vaqt avtomatik, tanlash maydoni yo'q
 await T.click('[data-tab=grade]'); await T.waitForSelector('#grade-form');
+if (await T.$('input[type=datetime-local]')) throw new Error('sana tanlash maydoni bo‘lmasligi kerak');
 await T.click('#subject-chips .chip:text-is("Tarix")');
 await T.click('.gp[data-g="5"]');
-const y = new Date(Date.now() - 86400000); const pad = (n) => String(n).padStart(2, '0');
-await T.fill('input[name=when]', `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}T09:30`);
-await T.dispatchEvent('input[name=when]', 'change');
-await T.fill('#grade-form textarea', 'Kechagi dars: referat');
+await T.fill('#grade-form textarea', 'Referat');
 await settle(T); await shot(T, '19c-grade-student-subject-with-date');
 await T.click('#grade-save'); await T.waitForSelector('.toast:has-text("Baho saqlandi")');
 await S.click('[data-tab=home]'); await S.click('[data-tab=grades]'); await S.waitForSelector('[data-grade-id]');
 await S.click('[data-filter=subject_id] .chip:text-is("Tarix")');
 await S.waitForFunction(() => document.querySelectorAll('[data-grade-id]').length === 1);
 const sub = await S.textContent('[data-grade-id] .row-sub');
-if (!sub.includes('Kecha, 09:30')) throw new Error('sana/vaqt noto‘g‘ri: ' + sub);
+const hm = new Date(); const hhmm = `${String(hm.getHours()).padStart(2, '0')}:`;
+if (!sub.includes('Bugun, ' + hhmm.slice(0, 2))) throw new Error('sana/vaqt noto‘g‘ri: ' + sub);
+// Tahrirlash oynasida sana faqat ko'rsatiladi
+await T.click('[data-tab=grade]'); await T.waitForSelector('[data-edit-grade]'); await T.click('[data-edit-grade]');
+await T.waitForSelector('.sheet .locked-date');
+if (await T.$('.sheet input[type=datetime-local]')) throw new Error('tahrirlashda sana o‘zgartirilmasligi kerak');
+await settle(T); await shot(T, '19e-edit-sheet-locked-date');
+await T.click('.sheet [data-close]');
 await S.click('[data-tab=subjects]'); await S.waitForSelector('[data-delete]');
 await S.click('[data-delete]'); await S.click('.sheet [data-act=yes]');
 await S.waitForSelector('.toast.err'); await settle(S);
 await shot(S, '19d-student-cannot-delete-graded-subject');
-step('o‘quvchi fanida, tanlangan sana/vaqt bilan baho; baholangan fan o‘chirilmaydi');
+step('o‘quvchi fanida baho; sana/vaqt avtomatik va o‘zgarmas; baholangan fan o‘chirilmaydi');
 
 // --- Dark mode
 const D = await mk(3001, 'Jasur', '&theme=dark');

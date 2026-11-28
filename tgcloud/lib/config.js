@@ -28,6 +28,3 @@ export const PAGE_SIZE_MAX = 100;
 
 // Bot xabarlarida sana/vaqtni ko'rsatish uchun vaqt mintaqasi (O'zbekiston: UTC+5)
 export const TIMEZONE_OFFSET_MINUTES = 5 * 60;
-// Baho sanasi: kelajakka ko'pi bilan 1 kun, o'tmishga 2000-yilgacha
-export const GRADE_DATE_MAX_FUTURE_SECONDS = 24 * 60 * 60;
-export const GRADE_DATE_MIN = 946684800; // 2000-01-01

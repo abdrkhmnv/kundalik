@@ -14,7 +14,7 @@ const state = {
   sub: null,            // ichki ekran, masalan { name: 'student', id }
   pending: 0,           // ustozga kelgan so'rovlar soni (nav belgisi)
   joinCode: null,       // deep link orqali kelgan kod
-  gradeForm: { student_id: null, subject_id: null, grade: null, comment: '', when: '' },
+  gradeForm: { student_id: null, subject_id: null, grade: null, comment: '' },
   gradeFilter: { subject_id: null, teacher_id: null },
   renderId: 0,
 };
@@ -254,22 +254,6 @@ function skeleton() {
 }
 
 // ======================================================================
-// Sana/vaqt (datetime-local <-> unix sekund, qurilmaning mahalliy vaqti bo'yicha)
-// ======================================================================
-const nowSec = () => Math.floor(Date.now() / 1000);
-function toLocalInput(ts) {
-  const d = new Date(ts * 1000);
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
-}
-function fromLocalInput(value) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(value || '');
-  if (!m) return null;
-  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]);
-  return Number.isNaN(d.getTime()) ? null : Math.floor(d.getTime() / 1000);
-}
-
-// ======================================================================
 // Umumiy komponentlar
 // ======================================================================
 function pageHead(title, sub = '', right = '') {
@@ -393,8 +377,8 @@ function editGradeSheet(g, onChange) {
     <h3 class="sheet-title">Bahoni tahrirlash</h3>
     <p class="sheet-text">${g.student.full_name} · ${g.subject.name}</p>
     <div class="field">${gradePicker(value)}</div>
-    <label class="field"><span class="field-label">Sana va vaqt</span>
-      <input class="input" type="datetime-local" name="when" value="${toLocalInput(g.graded_at ?? g.created_at)}" max="${toLocalInput(nowSec() + 86400)}"></label>
+    <div class="field"><span class="field-label">Sana va vaqt</span>
+      <div class="locked-date">${icon('clock', 16)} ${formatDate(g.graded_at ?? g.created_at)} <span class="muted">· o‘zgartirib bo‘lmaydi</span></div></div>
     <label class="field"><span class="field-label">Izoh <span class="counter" data-counter="comment"></span></span>
       <textarea class="textarea" name="comment" maxlength="500" placeholder="Ixtiyoriy izoh">${g.comment}</textarea></label>
     <div class="btn-row"><button class="btn ghost" data-close>Bekor qilish</button><button class="btn" data-save>Saqlash</button></div>`), {
@@ -405,9 +389,7 @@ function editGradeSheet(g, onChange) {
       const save = el.querySelector('[data-save]');
       save.onclick = () => withLoading(save, async () => {
         try {
-          const gradedAt = fromLocalInput(el.querySelector('input[name=when]').value);
-          if (!gradedAt) { toast('Sana va vaqtni to‘g‘ri kiriting', 'err'); return; }
-          await api.updateGrade({ id: g.id, grade: value, comment: el.querySelector('textarea').value, graded_at: gradedAt });
+          await api.updateGrade({ id: g.id, grade: value, comment: el.querySelector('textarea').value });
           closeSheet(); toast('Baho yangilandi'); onChange();
         } catch (err) { toast(err.message, 'err'); }
       });
@@ -573,12 +555,10 @@ async function teacherGrade() {
           <div class="field"><span class="field-label">2. Fan</span>
             <div id="subject-chips" data-pick="subject_id">${subjectChips()}</div></div>
           <div class="field"><span class="field-label">3. Baho</span>${gradePicker(f.grade)}</div>
-          <label class="field"><span class="field-label">4. Sana va vaqt
-              <button type="button" class="counter section-link" data-now>Hozir</button></span>
-            <input class="input" type="datetime-local" name="when" value="${f.when || toLocalInput(nowSec())}" max="${toLocalInput(nowSec() + 86400)}"></label>
-          <label class="field"><span class="field-label">5. Izoh (ixtiyoriy) <span class="counter" data-counter="comment"></span></span>
+          <label class="field"><span class="field-label">4. Izoh (ixtiyoriy) <span class="counter" data-counter="comment"></span></span>
             <textarea class="textarea" name="comment" maxlength="500" placeholder="Masalan: Uy vazifasi a’lo bajarilgan">${f.comment}</textarea></label>
           <button class="btn block" type="submit" id="grade-save">${icon('check', 19, 2.3)} Saqlash</button>
+          <div class="hint center">${icon('clock', 13)} Sana va vaqt saqlash paytida avtomatik yoziladi va o‘zgartirilmaydi</div>
         </form>`;
 
   const historyHtml = (items) => (items.length
@@ -639,19 +619,13 @@ async function teacherGrade() {
       bindCounter(form);
       const ta = form.querySelector('textarea');
       ta.addEventListener('input', () => { f.comment = ta.value; });
-      const when = form.querySelector('input[name=when]');
-      when.addEventListener('change', () => { f.when = when.value; });
-      form.querySelector('[data-now]').onclick = () => { f.when = ''; when.value = toLocalInput(nowSec()); haptic('select'); };
 
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const gradedAt = f.when ? fromLocalInput(f.when) : undefined;
-        if (f.when && !gradedAt) { toast('Sana va vaqtni to‘g‘ri kiriting', 'err'); return; }
         withLoading(save, async () => {
           try {
-            await api.createGrade({ student_id: f.student_id, subject_id: f.subject_id, grade: f.grade, comment: f.comment, graded_at: gradedAt });
+            await api.createGrade({ student_id: f.student_id, subject_id: f.subject_id, grade: f.grade, comment: f.comment });
             toast('Baho saqlandi');
-            // Sana saqlanib qoladi — bir darsga bir nechta o'quvchini baholash qulay bo'lishi uchun
             f.grade = null; f.comment = '';
             refresh();
           } catch (err) { toast(err.message, 'err'); }

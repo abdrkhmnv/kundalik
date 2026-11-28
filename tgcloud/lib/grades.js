@@ -16,7 +16,7 @@ function mapRow(r) {
     id: num(r.id),
     grade: num(r.grade),
     comment: r.comment ?? '',
-    graded_at: num(r.graded_at) || num(r.created_at), // baho sanasi va vaqti
+    graded_at: num(r.graded_at) || num(r.created_at), // baho sanasi va vaqti (o'zgarmas)
     created_at: num(r.created_at),                     // yozuv yaratilgan payt
     updated_at: num(r.updated_at),
     subject: { id: num(r.subject_id), name: r.subject_name ?? 'O‘chirilgan fan' },
@@ -57,8 +57,10 @@ export async function createGrade(teacher, input) {
   const subjectId = v.id(input.subject_id, 'Fan');
   const value = v.grade(input.grade);
   const text = v.comment(input.comment);
+  // Sana va vaqt — faqat server vaqti; mijoz belgilay olmaydi va keyin o'zgartirilmaydi.
+  if (input.graded_at !== undefined) fail('Baho sanasi va vaqti avtomatik yoziladi, uni belgilab bo‘lmaydi', 'DATE_LOCKED');
   const ts = now();
-  const gradedAt = v.gradeDate(input.graded_at, ts);
+  const gradedAt = ts;
 
   await requireConnection(teacher.id, studentId);
   // Ustozning o'z fani yoki shu o'quvchining o'z fani
@@ -85,7 +87,7 @@ export async function updateGrade(teacher, input) {
   const patch = { updatedAt: now() };
   if (input.grade !== undefined) patch.grade = v.grade(input.grade);
   if (input.comment !== undefined) patch.comment = v.comment(input.comment);
-  if (input.graded_at !== undefined) patch.gradedAt = v.gradeDate(input.graded_at, current.gradedAt ?? current.createdAt);
+  if (input.graded_at !== undefined) fail('Baho sanasi va vaqtini o‘zgartirib bo‘lmaydi', 'DATE_LOCKED');
   if (input.subject_id !== undefined) {
     const subjectId = v.id(input.subject_id, 'Fan');
     await getGradableSubject(teacher.id, current.studentId, subjectId);

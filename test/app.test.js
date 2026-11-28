@@ -528,34 +528,27 @@ test('Kod tasodifiyligi: 10 ta kod — hammasi 6 xonali va xilma-xil', async () 
   assert.equal((await call('createInviteCode', {}, t)).code, 'TOO_MANY');
 });
 
-test('Baho sanasi va vaqti saqlanadi va tahrirlanadi', async () => {
+test('Baho sanasi va vaqti avtomatik saqlanadi va o‘zgartirilmaydi', async () => {
   const { tTg, sTg, student } = await setupPair();
   const math = (await ok('createSubject', { name: 'Matematika' }, tTg)).subject;
   const nowSec = Math.floor(Date.now() / 1000);
 
-  // Sana berilmasa — hozirgi vaqt
+  // Server vaqti yoziladi
   const a = (await ok('createGrade', { student_id: student.id, subject_id: math.id, grade: 4 }, tTg)).grade;
   assert.ok(Math.abs(a.graded_at - nowSec) <= 2);
-  assert.ok(a.created_at > 0);
-
-  // O'tgan dars uchun sana va vaqt (3 kun oldin, 09:30 — aniq sekundgacha saqlanadi)
-  const past = nowSec - 3 * 86400;
-  const b = (await ok('createGrade', { student_id: student.id, subject_id: math.id, grade: 5, graded_at: past }, tTg)).grade;
-  assert.equal(b.graded_at, past);
   const msg = apiCalls.filter((c) => c.method === 'sendMessage' && c.params.chat_id === sTg.id).at(-1);
   assert.match(msg.params.text, /📅 \d{1,2}-[a-z]+, \d{2}:\d{2}/);
 
-  // Ro'yxat baho sanasi bo'yicha tartiblanadi (yangi — birinchi)
-  assert.deepEqual((await ok('listGrades', {}, sTg)).items.map((g) => g.id), [a.id, b.id]);
-
-  // Sanani tahrirlash
-  const newer = nowSec - 3600;
-  assert.equal((await ok('updateGrade', { id: b.id, graded_at: newer }, tTg)).grade.graded_at, newer);
-  assert.deepEqual((await ok('listGrades', {}, sTg)).items.map((g) => g.id), [a.id, b.id]);
-
-  // Noto'g'ri sanalar
-  for (const bad of [nowSec + 3 * 86400, 100, 'ertaga', 1.5]) {
-    assert.equal((await call('createGrade', { student_id: student.id, subject_id: math.id, grade: 3, graded_at: bad }, tTg)).code, 'BAD_DATE', String(bad));
+  // O'tgan (yoki istalgan) sanani belgilab bo'lmaydi
+  for (const d of [nowSec - 3 * 86400, nowSec, String(nowSec)]) {
+    assert.equal((await call('createGrade', { student_id: student.id, subject_id: math.id, grade: 5, graded_at: d }, tTg)).code, 'DATE_LOCKED');
   }
-  assert.equal((await call('updateGrade', { id: a.id, graded_at: nowSec + 5 * 86400 }, tTg)).code, 'BAD_DATE');
+  // Tahrirlashda ham sana o'zgarmaydi
+  assert.equal((await call('updateGrade', { id: a.id, graded_at: nowSec - 86400 }, tTg)).code, 'DATE_LOCKED');
+  rawDb().prepare('UPDATE grades SET graded_at = graded_at - 7200 WHERE id = ?').run(a.id); // 2 soat oldin qo'yilgan deb faraz
+  const before = (await ok('listGrades', {}, sTg)).items[0].graded_at;
+  const edited = (await ok('updateGrade', { id: a.id, grade: 5, comment: 'Qayta ko‘rildi' }, tTg)).grade;
+  assert.equal(edited.grade, 5);
+  assert.equal(edited.graded_at, before, 'baho tahrirlanganda sana va vaqt o‘zgarmaydi');
+  assert.ok(edited.updated_at >= edited.created_at);
 });

@@ -1,5 +1,5 @@
 import { fail } from './errors.js';
-import { NAME_MAX, SUBJECT_NAME_MAX, COMMENT_MAX, MIN_GRADE, MAX_GRADE, GRADE_DATE_MAX_FUTURE_SECONDS, GRADE_DATE_MIN } from './config.js';
+import { NAME_MAX, SUBJECT_NAME_MAX, COMMENT_MAX, MIN_GRADE, MAX_GRADE } from './config.js';
 
 // Boshqaruv belgilari va ko'rinmas "bidi" belgilarni olib tashlaydi.
 const CONTROL_RE = /[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁦-⁩﻿]/g;
@@ -85,13 +85,3 @@ export function offset(value) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 
-/** Baho sanasi/vaqti (unix sekund). Bo'sh bo'lsa — `fallback`. */
-export function gradeDate(value, fallback) {
-  if (value === undefined || value === null || value === '') return fallback;
-  const n = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-  if (!Number.isInteger(n)) fail('Sana va vaqt noto‘g‘ri', 'BAD_DATE');
-  const nowSec = Math.floor(Date.now() / 1000);
-  if (n < GRADE_DATE_MIN) fail('Sana juda eski', 'BAD_DATE');
-  if (n > nowSec + GRADE_DATE_MAX_FUTURE_SECONDS) fail('Kelajakdagi sanaga baho qo‘yib bo‘lmaydi', 'BAD_DATE');
-  return n;
-}

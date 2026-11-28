@@ -401,4 +401,4 @@ button.row:active { background: var(--surface-2); }
 .sub-label { font-size: 12px; font-weight: 600; color: var(--hint); margin: 4px 4px 8px; }
 .sub-label + .chips, .chips + .sub-label { margin-top: 0; }
 .chips.wrap + .sub-label { margin-top: 12px; }
-input[type="datetime-local"].input { min-height: 50px; }
+.locked-date { display: flex; align-items: center; gap: 8px; padding: 13px 14px; border-radius: var(--radius-md); background: var(--surface-2); font-size: 15px; font-weight: 550; }

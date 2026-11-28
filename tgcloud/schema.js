@@ -84,8 +84,8 @@ export const grades = table('grades', {
   subjectId: integer('subject_id').notNull(),
   grade:     integer('grade').notNull(),
   comment:   text('comment').notNull().default(''),
-  // Bahoning sanasi va vaqti (ustoz tanlaydi, standart — qo'yilgan payt). Unix sekund.
-  // Nullable: mavjud jadvalga xavfsiz qo'shiladi; bo'sh bo'lsa created_at ishlatiladi.
+  // Bahoning sanasi va vaqti: qo'yilgan payt (server vaqti), keyin o'zgarmaydi. Unix sekund.
+  // Nullable: mavjud jadvalga xavfsiz qo'shilgan; bo'sh bo'lsa created_at ishlatiladi.
   gradedAt:  integer('graded_at'),
   createdAt: integer('created_at').notNull().default(sql`(unixepoch())`),
   updatedAt: integer('updated_at').notNull().default(sql`(unixepoch())`),
