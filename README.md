@@ -1,0 +1,148 @@
+# 📚 Kundalik — Telegram Mini App
+
+Ustoz va o‘quvchi uchun elektron kundalik: ustoz o‘quvchilarini ulanish kodi orqali biriktiradi, o‘z fanlari bo‘yicha 0–5 ball bilan baholaydi, o‘quvchi esa baholari va statistikasini Telegram ichida kuzatadi.
+
+Loyiha to‘liq **Telegram Serverless (tgcloud)** ustida ishlaydi: backend, database va Mini App front-end Telegram infratuzilmasida joylashadi. VPS, Express yoki boshqa server kerak emas.
+
+---
+
+## Imkoniyatlar
+
+| | Ustoz | O‘quvchi |
+|---|---|---|
+| Ro‘yxatdan o‘tish (ism, familiya, rol) | ✅ | ✅ |
+| Profilni tahrirlash | ✅ | ✅ |
+| 6 xonali ulanish kodi (24 soat), nusxalash, Telegram orqali ulashish | ✅ | — |
+| Kod orqali so‘rov yuborish, holatini kuzatish, bekor qilish | — | ✅ |
+| So‘rovni tasdiqlash / rad etish (Mini App’da yoki bot xabaridagi tugmalar bilan) | ✅ | — |
+| O‘quvchini bog‘lanishdan chiqarish | ✅ | — |
+| O‘z fanlarini qo‘shish, tahrirlash, o‘chirish | ✅ | ✅ |
+| Baho qo‘yish / tahrirlash / o‘chirish (0–5, izoh bilan) | ✅ | — |
+| Baholarni ko‘rish, fan va ustoz bo‘yicha filtrlash | ✅ (o‘zi qo‘yganlar) | ✅ (o‘ziga qo‘yilganlar) |
+| Statistika: jami, o‘rtacha, eng yuqori/past, fanlar bo‘yicha, taqsimot, oxirgi baholar | ✅ | ✅ |
+| Bot bildirishnomalari | yangi so‘rov | so‘rov javobi, yangi baho |
+
+Bir o‘quvchi bir nechta ustozga, bir ustoz ko‘p o‘quvchiga ulanishi mumkin. Bir nechta ustozi bo‘lgan o‘quvchida baholar har bir ustoz bo‘yicha alohida guruhlarda ko‘rsatiladi.
+
+Interfeys 100% o‘zbek tilida, mobil ekranga moslashgan, Telegram light/dark mavzusi va ranglariga avtomatik moslashadi.
+
+---
+
+## Loyiha tuzilmasi
+
+```
+kundalik/
+├─ tgcloud/                    # Telegram Serverless'ga deploy qilinadigan backend
+│  ├─ schema.js                # Database jadvallari (users, subjects, connections, ...)
+│  ├─ handlers/
+│  │  ├─ message.js            # /start, /help, deep link (start=join_123456)
+│  │  └─ callback_query.js     # Bildirishnomadagi "Tasdiqlash / Rad etish" tugmalari
+│  ├─ endpoints/               # Mini App chaqiradigan funksiyalar (Telegram.WebApp.Serverless.call)
+│  │  ├─ session.js  register.js  updateProfile.js  dashboard.js
+│  │  ├─ listSubjects.js  createSubject.js  updateSubject.js  deleteSubject.js
+│  │  ├─ getInviteCode.js  createInviteCode.js  revokeInviteCode.js
+│  │  ├─ sendJoinRequest.js  cancelJoinRequest.js  listJoinRequests.js  respondJoinRequest.js
+│  │  ├─ listConnections.js  removeStudent.js  studentDetail.js
+│  │  └─ createGrade.js  updateGrade.js  deleteGrade.js  listGrades.js
+│  └─ lib/                     # Biznes-logika
+│     ├─ auth.js  users.js  subjects.js  connections.js  grades.js  statistics.js
+│     ├─ database.js  validation.js  ratelimit.js  notify.js  errors.js  config.js
+├─ frontend/                   # Mini App (HTML/CSS/JS, build talab qilinmaydi)
+│  ├─ index.html
+│  ├─ css/style.css
+│  └─ js/app.js  api.js  ui.js
+├─ test/                       # Lokal testlar (deploy qilinmaydi)
+│  ├─ app.test.js              # 25 ta backend testi
+│  ├─ ui-flow.mjs              # Brauzerdagi to'liq oqim (Playwright)
+│  ├─ dev-server.mjs           # Lokal dev-server
+│  └─ sdk-mock/                # `sdk` va `sdk/db` ning node:sqlite asosidagi taqlidi
+├─ tgcloud.jsonc               # Mini App static hosting sozlamasi
+├─ package.json
+├─ AGENTS.md
+└─ README.md
+```
+
+Faqat `tgcloud/` ichidagi `.js` fayllar backend sifatida deploy qilinadi; `frontend/` esa `tgcloud.jsonc` dagi `static.source` orqali Mini App sifatida joylanadi.
+
+---
+
+## O‘rnatish va deploy
+
+Talablar: Node.js 22.5+ (Termux’da ham ishlaydi), Telegram bot va unga ulangan Telegram Serverless loyihasi.
+
+```bash
+git clone https://github.com/abdrkhmnv/kundalik.git
+cd kundalik
+npm install                    # @tgcloud/cli o'rnatiladi
+
+npx tgcloud login              # @BotFather bergan Serverless token (app<id>:<secret>)
+npx tgcloud push               # backend + frontend deploy; Mini App manzili chiqariladi
+npx tgcloud migrate --dry-run  # sxema o'zgarishlarini ko'rish
+npx tgcloud migrate --yes      # jadvallarni yaratish
+npx tgcloud webhook sync       # (kerak bo'lsa) webhookni sinxronlash
+```
+
+### Mini App manzilini ulash
+
+`push` dan keyin `https://app<app_id>.tgcloud.ai/` ko‘rinishidagi manzil chiqadi. Uni quyidagi ikki usuldan biri bilan ulang:
+
+1. **@BotFather** → botingiz → *Bot Settings → Menu Button* → shu manzilni kiriting. Bot `/start` tugmasi uchun manzilni avtomatik shu yerdan oladi.
+2. Yoki `tgcloud/lib/config.js` faylida `MINI_APP_URL` ga manzilni yozing va qayta `npx tgcloud push` qiling.
+
+Shundan so‘ng botga `/start` yuboring — **📖 Kundalikni ochish** tugmasi Mini App’ni ochadi.
+
+> Eslatma: deploy hech qachon database’ni o‘zgartirmaydi. `schema.js` o‘zgarsa, `npx tgcloud migrate` alohida bajariladi.
+
+---
+
+## Lokal ishlab chiqish va testlar
+
+```bash
+npm test     # 25 ta backend testi (tgcloud SDK taqlidi + SQLite xotirada)
+npm run dev  # http://localhost:5173/?user=1001 — Mini App'ni brauzerda sinash
+```
+
+Dev-serverda har xil foydalanuvchini sinash uchun URL’ni o‘zgartiring: `?user=2001&name=Aziza`, `?user=3001&name=Jasur`, qorong‘i mavzu uchun `&theme=dark`, ulanish kodi deep link’i uchun `&join=123456`.
+
+Brauzerdagi to‘liq oqim testi (dev-server ishlab turganda, Playwright o‘rnatilgan bo‘lsa):
+
+```bash
+node test/ui-flow.mjs http://localhost:5173 ./test/.shots
+```
+
+Testlar spetsifikatsiyadagi barcha holatlarni qamrab oladi: ustoz/o‘quvchi ro‘yxatdan o‘tishi, takroriy profil bloklanishi, kod yaratish, so‘rov va tasdiqlash, ikki tomonning fan qo‘shishi, baho qo‘yish va o‘quvchi uni o‘zgartira olmasligi, statistika hisob-kitobi, bog‘lanmagan foydalanuvchilar ma’lumotlari himoyasi, ko‘p ustoz/o‘quvchi holati, 320 px ekran, brute-force, SQL injection va bot handlerlari.
+
+> `test/sdk-mock` — tgcloud SDK’ning faqat loyihada ishlatilgan qismining lokal taqlidi. U haqiqiy platformani to‘liq takrorlamaydi; birinchi deploydan keyin asosiy oqimni Telegram ichida bir marta qo‘lda tekshirib chiqing.
+
+---
+
+## Xavfsizlik
+
+- **initData tekshiruvi.** Telegram Serverless har bir endpoint chaqiruvidagi `initData` imzosini kod ishga tushishidan oldin tekshiradi (yaroqsiz bo‘lsa 401). Backend foydalanuvchini faqat `ctx.initData.user.id` orqali aniqlaydi; frontend yuborgan har qanday ID e’tiborga olinmaydi. Bot token kodda ham, frontendda ham yo‘q.
+- **Rollar.** Har bir endpoint `requireTeacher` / `requireStudent` / `requireUser` bilan himoyalangan.
+- **Ma’lumotga kirish.** Ustoz faqat o‘zi qo‘ygan baholarni va faqat bog‘langan o‘quvchilarini ko‘radi; o‘quvchi faqat o‘ziga qo‘yilgan baholarni ko‘radi.
+- **Baho qoidalari.** Faqat 0–5 butun son (serverda tekshiriladi), faqat bog‘langan o‘quvchiga, faqat ustozning o‘z fani bo‘yicha.
+- **Ulanish kodlari.** Kriptografik tasodifiy 6 xonali kod, 24 soat amal qiladi, yangi kod eskisini bekor qiladi. O‘quvchi 15 daqiqada ko‘pi bilan 5 marta noto‘g‘ri kod kirita oladi. Kod faqat so‘rov yuboradi — bog‘lanish ustoz tasdiqlagandan keyingina faollashadi. Takroriy so‘rovlar bloklanadi.
+- **SQL injection.** Barcha so‘rovlar query builder yoki `sql` tegidagi bog‘langan parametrlar orqali bajariladi.
+- **XSS.** Frontend barcha foydalanuvchi matnini avtomatik escape qiladigan shablon (`html```) orqali chiqaradi; bot xabarlarida HTML escape qilinadi.
+- **Loglar.** Loglarga faqat xato kodi yoziladi — shaxsiy ma’lumot va tokenlar yozilmaydi.
+
+---
+
+## Database
+
+Telegram Serverless SQLite’ida **foreign key qo‘llab-quvvatlanmaydi** (`.references()` deploy’ni to‘xtatadi). Shu sababli yaxlitlik kodda ta’minlanadi:
+
+| Jadval | Asosiy ustunlar | Yaxlitlik |
+|---|---|---|
+| `users` | telegram_id (UNIQUE), first_name, last_name, role | bitta Telegram akkaunt = bitta profil |
+| `subjects` | owner_id, name, owner_key (UNIQUE) | bitta egada takroriy nom yo‘q; o‘chirilganda shu fan baholari ham o‘chadi |
+| `connections` | teacher_id, student_id, pair_key (UNIQUE), status | juftlik bir marta; `active` / `removed` |
+| `connection_codes` | teacher_id, code, expires_at, is_active | bitta ustozda bitta faol kod |
+| `connection_requests` | teacher_id, student_id, code_id, status | `pending` / `approved` / `rejected` / `cancelled` |
+| `grades` | teacher_id, student_id, subject_id, grade, comment | ulanish va fan egaligi yozishdan oldin tekshiriladi |
+| `rate_limits` | key, window_start, count | brute-force hisoblagichi |
+
+Har bir tez-tez so‘raladigan ustun uchun index bor (`teacher_id`, `student_id`, `subject_id`, `owner_id`, `code`, `created_at`).
+
+O‘rtacha baho = baholar yig‘indisi / baholar soni (2 xonagacha yaxlitlanadi). Baho bo‘lmasa, “Hozircha baholar yo‘q” ko‘rsatiladi.

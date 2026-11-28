@@ -1,0 +1,9 @@
+{
+  "$schema": "./node_modules/@tgcloud/cli/schema/tgcloud.json",
+  // Mini App front-end: frontend/ papkasi build qilinmasdan to'g'ridan-to'g'ri joylanadi
+  // va https://app<app_id>.tgcloud.ai/ manzilida ochiladi. Endpointlar /api/ ostida.
+  "static": {
+    "source": "frontend",
+    "spa": true
+  }
+}

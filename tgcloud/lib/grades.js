@@ -1,0 +1,129 @@
+// Baholash: faqat ustoz, faqat bog'langan o'quvchiga, faqat o'z fani bo'yicha, faqat 0..5.
+
+import { db, sql, eq, and, now, first, num } from './database.js';
+import { grades } from '../schema.js';
+import { fail } from './errors.js';
+import { getOwnSubject } from './subjects.js';
+import { requireConnection } from './connections.js';
+import { findUserById } from './users.js';
+import * as notify from './notify.js';
+import * as v from './validation.js';
+import { PAGE_SIZE_MAX } from './config.js';
+
+// Barcha ro'yxatlar uchun yagona SELECT (fan, ustoz va o'quvchi nomlari bilan).
+function mapRow(r) {
+  return {
+    id: num(r.id),
+    grade: num(r.grade),
+    comment: r.comment ?? '',
+    created_at: num(r.created_at),
+    updated_at: num(r.updated_at),
+    subject: { id: num(r.subject_id), name: r.subject_name ?? 'O‘chirilgan fan' },
+    teacher: { id: num(r.teacher_id), full_name: `${r.t_first ?? ''} ${r.t_last ?? ''}`.trim() },
+    student: { id: num(r.student_id), full_name: `${r.s_first ?? ''} ${r.s_last ?? ''}`.trim() },
+  };
+}
+
+async function getOwnGrade(teacherId, gradeId) {
+  const g = await db.select().from(grades).where(and(eq(grades.id, gradeId), eq(grades.teacherId, teacherId))).get();
+  if (!g) fail('Baho topilmadi', 'NOT_FOUND');
+  return g;
+}
+
+export async function getGradeView(gradeId) {
+  const r = await db.get(sql`
+    SELECT g.id AS id, g.grade AS grade, g.comment AS comment, g.created_at AS created_at, g.updated_at AS updated_at,
+           g.subject_id AS subject_id, s.name AS subject_name,
+           g.teacher_id AS teacher_id, t.first_name AS t_first, t.last_name AS t_last,
+           g.student_id AS student_id, st.first_name AS s_first, st.last_name AS s_last
+    FROM grades g
+    LEFT JOIN subjects s ON s.id = g.subject_id
+    LEFT JOIN users t ON t.id = g.teacher_id
+    LEFT JOIN users st ON st.id = g.student_id
+    WHERE g.id = ${gradeId}`);
+  return r ? mapRow(r) : null;
+}
+
+export async function createGrade(teacher, input) {
+  const studentId = v.id(input.student_id, 'O‘quvchi');
+  const subjectId = v.id(input.subject_id, 'Fan');
+  const value = v.grade(input.grade);
+  const text = v.comment(input.comment);
+
+  await requireConnection(teacher.id, studentId);
+  const subject = await getOwnSubject(teacher.id, subjectId); // faqat ustozning o'z fani
+
+  const ts = now();
+  const row = first(await db.insert(grades).values({
+    teacherId: teacher.id, studentId, subjectId, grade: value, comment: text, createdAt: ts, updatedAt: ts,
+  }).returning().run());
+
+  const student = await findUserById(studentId);
+  if (student && input.notify !== false) {
+    const open = await notify.openAppButton(student.telegramId, '📖 Baholarni ko‘rish');
+    await notify.send(student.telegramId,
+      `⭐ <b>Yangi baho: ${value}</b>\n📘 ${notify.escapeHtml(subject.name)}\n👤 ${notify.escapeHtml(teacher.firstName)} ${notify.escapeHtml(teacher.lastName)}${text ? `\n💬 ${notify.escapeHtml(text)}` : ''}`,
+      open ? { reply_markup: { inline_keyboard: [[open]] } } : {});
+  }
+  return getGradeView(row?.id ?? (await db.get(sql`SELECT last_insert_rowid() AS id`)).id);
+}
+
+export async function updateGrade(teacher, input) {
+  const gradeId = v.id(input.id, 'Baho');
+  const current = await getOwnGrade(teacher.id, gradeId);
+  const patch = { updatedAt: now() };
+  if (input.grade !== undefined) patch.grade = v.grade(input.grade);
+  if (input.comment !== undefined) patch.comment = v.comment(input.comment);
+  if (input.subject_id !== undefined) {
+    const subjectId = v.id(input.subject_id, 'Fan');
+    await getOwnSubject(teacher.id, subjectId);
+    patch.subjectId = subjectId;
+  }
+  await db.update(grades).set(patch).where(and(eq(grades.id, current.id), eq(grades.teacherId, teacher.id))).run();
+  return getGradeView(gradeId);
+}
+
+export async function deleteGrade(teacher, input) {
+  const gradeId = v.id(input.id, 'Baho');
+  await getOwnGrade(teacher.id, gradeId);
+  await db.delete(grades).where(and(eq(grades.id, gradeId), eq(grades.teacherId, teacher.id))).run();
+  return { id: gradeId, deleted: true };
+}
+
+/**
+ * Baholar ro'yxati. Ko'rish huquqi:
+ *  - ustoz: faqat o'zi qo'ygan baholar (ixtiyoriy: student_id, subject_id);
+ *  - o'quvchi: faqat o'ziga qo'yilgan baholar (ixtiyoriy: teacher_id, subject_id).
+ */
+export async function listGrades(user, input = {}) {
+  const subjectId = v.optionalId(input.subject_id, 'Fan');
+  const limit = v.limit(input.limit, 30, PAGE_SIZE_MAX);
+  const offset = v.offset(input.offset);
+
+  let teacherId, studentId;
+  if (user.role === 'teacher') {
+    teacherId = user.id;
+    studentId = v.optionalId(input.student_id, 'O‘quvchi');
+  } else {
+    studentId = user.id;
+    teacherId = v.optionalId(input.teacher_id, 'Ustoz');
+  }
+
+  const rows = await db.all(sql`
+    SELECT g.id AS id, g.grade AS grade, g.comment AS comment, g.created_at AS created_at, g.updated_at AS updated_at,
+           g.subject_id AS subject_id, s.name AS subject_name,
+           g.teacher_id AS teacher_id, t.first_name AS t_first, t.last_name AS t_last,
+           g.student_id AS student_id, st.first_name AS s_first, st.last_name AS s_last
+    FROM grades g
+    LEFT JOIN subjects s ON s.id = g.subject_id
+    LEFT JOIN users t ON t.id = g.teacher_id
+    LEFT JOIN users st ON st.id = g.student_id
+    WHERE (${teacherId} IS NULL OR g.teacher_id = ${teacherId})
+      AND (${studentId} IS NULL OR g.student_id = ${studentId})
+      AND (${subjectId} IS NULL OR g.subject_id = ${subjectId})
+    ORDER BY g.created_at DESC, g.id DESC
+    LIMIT ${limit + 1} OFFSET ${offset}`);
+
+  const items = rows.slice(0, limit).map(mapRow);
+  return { items, has_more: rows.length > limit, next_offset: offset + items.length };
+}
