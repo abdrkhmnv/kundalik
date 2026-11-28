@@ -3,6 +3,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { freshDb, tgUser, call, ok, handler, setupPair, apiCalls, apiConfig, rawDb } from './helpers.js';
+import { resetMiniAppUrlCache } from '../tgcloud/lib/notify.js';
 
 beforeEach(() => freshDb());
 
@@ -410,11 +411,27 @@ test('Bot: /start xush kelibsiz xabari va Mini App tugmasi', async () => {
 
   apiCalls.length = 0;
   apiConfig.menuUrl = null;
+  resetMiniAppUrlCache();
   await handler('message', { chat: { id: 77, type: 'private' }, from: { id: 77 }, text: '/start' });
   const m3 = apiCalls.find((c) => c.method === 'sendMessage');
   assert.equal(m3.params.reply_markup, undefined);
-  assert.match(m3.params.text, /sozlanmagan/);
+  assert.match(m3.params.text, /menyu tugmasini bosing/);
   apiConfig.menuUrl = 'https://app123.tgcloud.ai/';
+
+  // Chat uchun alohida tugma 'default' bo'lsa ham, umumiy (BotFather) tugma manzili olinadi
+  apiCalls.length = 0;
+  await handler('message', { chat: { id: 88, type: 'private' }, from: { id: 88 }, text: '/start' });
+  const m4 = apiCalls.find((c) => c.method === 'sendMessage');
+  assert.equal(m4.params.reply_markup.inline_keyboard[0][0].web_app.url, 'https://app123.tgcloud.ai/');
+  const menuCalls = apiCalls.filter((c) => c.method === 'getChatMenuButton');
+  assert.deepEqual(menuCalls.map((c) => Boolean(c.params.chat_id)), [true, false]);
+
+  // Chat uchun alohida tugma bo'lsa — o'sha ishlatiladi
+  apiConfig.chatMenus.set(99, 'https://app999.tgcloud.ai/');
+  apiCalls.length = 0;
+  await handler('message', { chat: { id: 99, type: 'private' }, from: { id: 99 }, text: '/start' });
+  assert.equal(apiCalls.find((c) => c.method === 'sendMessage').params.reply_markup.inline_keyboard[0][0].web_app.url, 'https://app999.tgcloud.ai/');
+  apiConfig.chatMenus.clear();
 });
 
 test('Bot: bildirishnomadagi tugma orqali so‘rovni tasdiqlash', async () => {

@@ -37,7 +37,10 @@ export default async function (message) {
     const button = await openAppButton(chatId, '📖 Kundalikni ochish', query);
     let text = WELCOME;
     if (join) text += `\n\n🔑 Ulanish kodi: <code>${join[1]}</code>\nMini App’da “Ustozlarim” bo‘limida kod avtomatik qo‘yiladi.`;
-    if (!button) text += '\n\n⚠️ Mini App manzili hali sozlanmagan. Administrator README’dagi ko‘rsatmaga amal qilsin.';
+    if (!button) {
+      text += '\n\n👇 Kundalikni ochish uchun pastdagi menyu tugmasini bosing.';
+      console.log('mini app url not configured');
+    }
     await reply(chatId, text, button);
     return;
   }

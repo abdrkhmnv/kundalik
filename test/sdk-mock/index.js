@@ -175,6 +175,7 @@ export const apiConfig = {
   username: 'kundalik_test_bot',
   menuUrl: 'https://app123.tgcloud.ai/',
   failChats: new Set(),
+  chatMenus: new Map(),
 };
 
 export const api = new Proxy({}, {
@@ -183,7 +184,11 @@ export const api = new Proxy({}, {
       apiCalls.push({ method, params });
       if (params.chat_id && apiConfig.failChats.has(params.chat_id)) throw new BotApiError(method, 403, 'Forbidden: bot was blocked by the user');
       if (method === 'getMe') return { id: 1, is_bot: true, username: apiConfig.username };
-      if (method === 'getChatMenuButton') return apiConfig.menuUrl ? { type: 'web_app', text: 'Kundalik', web_app: { url: apiConfig.menuUrl } } : { type: 'default' };
+      if (method === 'getChatMenuButton') {
+        // Haqiqiy Bot API kabi: chat uchun alohida tugma bo'lmasa — 'default'; umumiy tugma alohida so'raladi.
+        if (params.chat_id) return apiConfig.chatMenus.has(params.chat_id) ? { type: 'web_app', text: 'Kundalik', web_app: { url: apiConfig.chatMenus.get(params.chat_id) } } : { type: 'default' };
+        return apiConfig.menuUrl ? { type: 'web_app', text: 'Kundalik', web_app: { url: apiConfig.menuUrl } } : { type: 'default' };
+      }
       if (method === 'sendMessage') return { message_id: apiCalls.length, chat: { id: params.chat_id }, text: params.text };
       return true;
     };

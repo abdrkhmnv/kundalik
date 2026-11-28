@@ -33,18 +33,39 @@ export async function botUsername() {
 }
 
 /**
- * Mini App manzili: avval config.MINI_APP_URL, bo'lmasa @BotFather'da
- * sozlangan menyu tugmasining web_app manzili.
+ * Mini App manzili. Tartib:
+ *  1) config.MINI_APP_URL (qo'lda yozilgan bo'lsa);
+ *  2) shu chat uchun o'rnatilgan menyu tugmasi (web_app);
+ *  3) @BotFather'da o'rnatilgan umumiy (default) menyu tugmasi.
+ * Telegram chat uchun alohida tugma bo'lmasa {type: 'default'} qaytaradi,
+ * shuning uchun umumiy tugma ham alohida so'raladi. Topilgan manzil keshlanadi.
  */
+let cachedMiniAppUrl = null;
+
+/** Keshni tozalash (testlar uchun). */
+export function resetMiniAppUrlCache() { cachedMiniAppUrl = null; }
+
+function webAppUrl(btn) {
+  return btn?.type === 'web_app' && typeof btn.web_app?.url === 'string' && btn.web_app.url ? btn.web_app.url : null;
+}
+
 export async function miniAppUrl(chatId) {
   if (MINI_APP_URL) return MINI_APP_URL;
-  try {
-    const btn = await api.getChatMenuButton(chatId ? { chat_id: chatId } : {});
-    if (btn?.type === 'web_app' && btn.web_app?.url) return btn.web_app.url;
-  } catch (err) {
-    console.log('getChatMenuButton failed', err?.code ?? 'unknown');
+  if (chatId) {
+    try {
+      const url = webAppUrl(await api.getChatMenuButton({ chat_id: chatId }));
+      if (url) return url;
+    } catch (err) {
+      console.log('getChatMenuButton(chat) failed', err?.code ?? 'unknown');
+    }
   }
-  return null;
+  try {
+    const url = webAppUrl(await api.getChatMenuButton({}));
+    if (url) { cachedMiniAppUrl = url; return url; }
+  } catch (err) {
+    console.log('getChatMenuButton(default) failed', err?.code ?? 'unknown');
+  }
+  return cachedMiniAppUrl;
 }
 
 /** Berilgan so'rov parametrlari bilan Mini App tugmasi. */
