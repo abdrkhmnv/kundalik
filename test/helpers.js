@@ -16,12 +16,27 @@ export function tgUser(overrides = {}) {
   return { id: nextTgId, first_name: 'Test', last_name: 'User', language_code: 'uz', ...overrides };
 }
 
+/**
+ * tgcloud javobni o'girishda faqat satr kalitli obyektlarni qabul qiladi:
+ * {0: 1} kabi raqamli (index) kalitlar "v8::Object key is not a string" xatosini beradi.
+ * Testlarda shu cheklovni tekshiramiz.
+ */
+export function assertPlatformSerializable(value, path = 'result') {
+  if (value === null || typeof value !== 'object') return;
+  if (Array.isArray(value)) { value.forEach((v, i) => assertPlatformSerializable(v, `${path}[${i}]`)); return; }
+  for (const [k, v] of Object.entries(value)) {
+    if (/^(0|[1-9]\d*)$/.test(k)) throw new Error(`${path}: raqamli kalit "${k}" — tgcloud buni o'gira olmaydi, massiv yoki satr kalit ishlating`);
+    assertPlatformSerializable(v, `${path}.${k}`);
+  }
+}
+
 /** Endpointni platforma kabi chaqiradi: JSON kirish/chiqish, tekshirilgan initData. */
 export async function call(name, input, user) {
   const mod = await import(`../tgcloud/endpoints/${name}.js`);
   const ctx = { initData: user ? { user, auth_date: Math.floor(Date.now() / 1000) } : {} };
   try {
     const res = await mod.default(input === undefined ? undefined : JSON.parse(JSON.stringify(input)), ctx);
+    assertPlatformSerializable(res, name);
     return { ok: true, data: JSON.parse(JSON.stringify(res ?? null)) };
   } catch (err) {
     if (err instanceof EndpointError) return { ok: false, error: err.message, code: err.parameters?.code };

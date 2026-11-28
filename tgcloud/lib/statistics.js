@@ -15,10 +15,17 @@ function summary(r) {
   };
 }
 
-/** Baholar taqsimoti: {0: n, 1: n, ..., 5: n} */
+/**
+ * Baholar taqsimoti: massiv [0 lar soni, 1 lar soni, ..., 5 lar soni].
+ * MUHIM: tgcloud javobni o'girishda raqamli kalitli obyektlarni ({0: n})
+ * qabul qilmaydi ("v8::Object key is not a string"), shuning uchun massiv.
+ */
 function distribution(rows) {
-  const d = { 0: 0, 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-  for (const r of rows) d[num(r.grade)] = num(r.c);
+  const d = [0, 0, 0, 0, 0, 0];
+  for (const r of rows) {
+    const g = num(r.grade, -1);
+    if (g >= 0 && g <= 5) d[g] = num(r.c);
+  }
   return d;
 }
 

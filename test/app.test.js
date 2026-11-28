@@ -305,7 +305,7 @@ test('11. Statistika to‘g‘ri hisoblanadi', async () => {
   const f = s.subjects.find((x) => x.subject.name === 'Fizika');
   assert.equal(m.average, 4);
   assert.equal(f.average, 1);
-  assert.deepEqual(s.distribution, { 0: 1, 1: 0, 2: 1, 3: 1, 4: 1, 5: 1 });
+  assert.deepEqual(s.distribution, [1, 0, 1, 1, 1, 1]);
 
   const t = (await ok('dashboard', {}, tTg)).stats;
   assert.equal(t.total, 5);
