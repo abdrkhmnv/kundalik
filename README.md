@@ -1,12 +1,56 @@
-# 📚 Kundalik — Telegram Mini App
+<div align="center">
 
-Ustoz va o‘quvchi uchun elektron kundalik: ustoz o‘quvchilarini ulanish kodi orqali biriktiradi, o‘z fanlari bo‘yicha 0–5 ball bilan baholaydi, o‘quvchi esa baholari va statistikasini Telegram ichida kuzatadi.
+# 📚 Kundalik
 
-Loyiha to‘liq **Telegram Serverless (tgcloud)** ustida ishlaydi: backend, database va Mini App front-end Telegram infratuzilmasida joylashadi. VPS, Express yoki boshqa server kerak emas.
+**Ustoz va o‘quvchi uchun elektron kundalik — to‘liq Telegram ichida**
+
+Ustoz o‘quvchilarini ulanish kodi bilan biriktiradi, 0–5 ball bilan baholaydi va har bir bahoni imzosi bilan tasdiqlaydi.
+O‘quvchi baholari va statistikasini Telegram’dan chiqmay kuzatadi.
+
+![Telegram Mini App](https://img.shields.io/badge/Telegram-Mini%20App-26A5E4?logo=telegram&logoColor=white)
+![Telegram Serverless](https://img.shields.io/badge/backend-Telegram%20Serverless-26A5E4)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?logo=javascript&logoColor=black)
+![SQLite](https://img.shields.io/badge/DB-SQLite-003B57?logo=sqlite&logoColor=white)
+![Tests](https://img.shields.io/badge/testlar-29%20ta-brightgreen)
+![Til](https://img.shields.io/badge/interfeys-o‘zbekcha-blue)
+
+</div>
 
 ---
 
-## Imkoniyatlar
+## ✨ Asosiy jihatlar
+
+- 🔗 **Ulanish kodi** — ustoz 6 xonali kod beradi, o‘quvchi so‘rov yuboradi, ustoz tasdiqlaydi
+- 📝 **Baholash** — 0–5 ball, izoh, sana avtomatik; har bir baho ustoz imzosi bilan
+- ✍️ **Raqamli imzo** — barmoq yoki stilus bilan chiziladi, server tomonda SVG’ga aylantiriladi
+- 📊 **Statistika** — o‘rtacha, eng yuqori/past, fanlar bo‘yicha va taqsimot
+- 🔔 **Bildirishnomalar** — yangi so‘rov, so‘rov javobi va yangi baho haqida bot xabari
+- 👥 **Ko‘p-ko‘pga** — bir o‘quvchi bir nechta ustozga, bir ustoz ko‘p o‘quvchiga ulanadi
+- 🌗 **Telegram mavzusi** — light/dark va ranglarga avtomatik moslashadi, 320 px ekrandan boshlab
+- 🛡 **Xavfsizlik** — initData tekshiruvi, rollar, brute-force cheklovi, SQL injection va XSS himoyasi
+
+## 🧱 Arxitektura
+
+```
+ Telegram ──► Mini App (frontend/)  ──Serverless.call──►  endpoints/*.js ──► lib/*.js ──► SQLite
+    │                                                          ▲
+    └──────── bot update ──► handlers/message.js ──────────────┘
+                             handlers/callback_query.js
+```
+
+Server, VPS yoki Express yo‘q — backend, database va Mini App hostingi **Telegram Serverless** (tgcloud) infratuzilmasida ishlaydi. Frontend build talab qilmaydigan oddiy HTML/CSS/JS.
+
+| Qatlam | Texnologiya |
+|---|---|
+| Frontend | HTML, CSS, vanilla JS (Telegram WebApp API) |
+| Backend | Telegram Serverless endpoint va handlerlari |
+| Database | tgcloud SQLite (query builder + `sql` tegi) |
+| Testlar | `node:test`, `node:sqlite` asosidagi SDK taqlidi, Playwright |
+| CI/CD | GitHub Actions → `tgcloud push` |
+
+---
+
+## 📋 Imkoniyatlar (to‘liq ro‘yxat)
 
 | | Ustoz | O‘quvchi |
 |---|---|---|
@@ -31,7 +75,7 @@ Interfeys 100% o‘zbek tilida, mobil ekranga moslashgan, Telegram light/dark ma
 
 ---
 
-## Loyiha tuzilmasi
+## 📁 Loyiha tuzilmasi
 
 ```
 kundalik/
@@ -56,7 +100,7 @@ kundalik/
 │  ├─ css/style.css
 │  └─ js/app.js  api.js  ui.js
 ├─ test/                       # Lokal testlar (deploy qilinmaydi)
-│  ├─ app.test.js              # 25 ta backend testi
+│  ├─ app.test.js              # 29 ta backend testi
 │  ├─ ui-flow.mjs              # Brauzerdagi to'liq oqim (Playwright)
 │  ├─ dev-server.mjs           # Lokal dev-server
 │  └─ sdk-mock/                # `sdk` va `sdk/db` ning node:sqlite asosidagi taqlidi
@@ -70,7 +114,7 @@ Faqat `tgcloud/` ichidagi `.js` fayllar backend sifatida deploy qilinadi; `front
 
 ---
 
-## O‘rnatish va deploy
+## 🚀 O‘rnatish va deploy
 
 Talablar: Node.js 22.5+ (Termux’da ham ishlaydi), Telegram bot va unga ulangan Telegram Serverless loyihasi.
 
@@ -113,10 +157,10 @@ Token qo‘shilmagan bo‘lsa, workflow faqat testlarni ishlatadi va deployni o�
 
 ---
 
-## Lokal ishlab chiqish va testlar
+## 🧪 Lokal ishlab chiqish va testlar
 
 ```bash
-npm test     # 25 ta backend testi (tgcloud SDK taqlidi + SQLite xotirada)
+npm test     # 29 ta backend testi (tgcloud SDK taqlidi + SQLite xotirada)
 npm run dev  # http://localhost:5173/?user=1001 — Mini App'ni brauzerda sinash
 ```
 
@@ -134,7 +178,11 @@ Testlar spetsifikatsiyadagi barcha holatlarni qamrab oladi: ustoz/o‘quvchi ro�
 
 ---
 
-## Xavfsizlik
+## 🔐 Xavfsizlik
+
+<details>
+<summary>Batafsil ko‘rish</summary>
+
 
 - **initData tekshiruvi.** Telegram Serverless har bir endpoint chaqiruvidagi `initData` imzosini kod ishga tushishidan oldin tekshiradi (yaroqsiz bo‘lsa 401). Backend foydalanuvchini faqat `ctx.initData.user.id` orqali aniqlaydi; frontend yuborgan har qanday ID e’tiborga olinmaydi. Bot token kodda ham, frontendda ham yo‘q.
 - **Rollar.** Har bir endpoint `requireTeacher` / `requireStudent` / `requireUser` bilan himoyalangan.
@@ -146,9 +194,15 @@ Testlar spetsifikatsiyadagi barcha holatlarni qamrab oladi: ustoz/o‘quvchi ro�
 - **Imzo.** Mijoz faqat nuqtalar koordinatalarini yuboradi (0–1000 × 0–400 butun sonlar, chiziq va nuqtalar soni cheklangan). SVG path’ni server quradi, shuning uchun saqlangan imzoda faqat `M`/`L` buyruqlari va raqamlar bo‘ladi. Har bir baho qo‘yilgan paytdagi imzoni saqlaydi; imzo qayta chizilsa, eski baholar o‘zgarmaydi. Imzo saqlash soatiga 20 marta bilan cheklangan.
 - **Loglar.** Loglarga faqat xato kodi yoziladi — shaxsiy ma’lumot va tokenlar yozilmaydi.
 
+</details>
+
 ---
 
-## Database
+## 🗄 Database
+
+<details>
+<summary>Jadvallar va yaxlitlik qoidalari</summary>
+
 
 Telegram Serverless SQLite’ida **foreign key qo‘llab-quvvatlanmaydi** (`.references()` deploy’ni to‘xtatadi). Shu sababli yaxlitlik kodda ta’minlanadi:
 
@@ -166,3 +220,13 @@ Telegram Serverless SQLite’ida **foreign key qo‘llab-quvvatlanmaydi** (`.ref
 Har bir tez-tez so‘raladigan ustun uchun index bor (`teacher_id`, `student_id`, `subject_id`, `owner_id`, `code`, `created_at`).
 
 O‘rtacha baho = baholar yig‘indisi / baholar soni (2 xonagacha yaxlitlanadi). Baho bo‘lmasa, “Hozircha baholar yo‘q” ko‘rsatiladi.
+
+</details>
+
+---
+
+<div align="center">
+
+Muallif: <a href="https://github.com/abdrkhmnv">@abdrkhmnv</a>
+
+</div>
